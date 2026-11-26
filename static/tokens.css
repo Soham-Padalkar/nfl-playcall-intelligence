@@ -10,7 +10,10 @@
   --color-accent-ink: #1b110b;
   --color-accent-2: #9cc9ef;
   --color-focus: #ffc29d;
-  --font-body: system-ui, sans-serif;
+  --color-field: #243b32;
+  --color-field-stripe: #294337;
+  --font-body: "Barlow", system-ui, sans-serif;
+  --font-display: "Barlow Condensed", "Barlow", system-ui, sans-serif;
   --font-measure: "Geist Mono", Consolas, monospace;
   --space-xs: 8px;
   --space-sm: 12px;

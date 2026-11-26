@@ -150,12 +150,14 @@ def _rolling_drive(model, state, depth, prediction):
 
     context = (state, depth, model.version)
     if st.session_state.get("script_context") != context:
-        st.session_state.update(script_context=context, script_seed=None, script_overrides={})
+        st.session_state.update(
+            script_context=context, script_seed=None, script_overrides={}, script_resume=None
+        )
     buttons = st.columns(2)
     if buttons[0].button("Simulate another drive"):
-        st.session_state.update(script_seed=randbits(64), script_overrides={})
+        st.session_state.update(script_seed=randbits(64), script_overrides={}, script_resume=None)
     if buttons[1].button("Reset simulation"):
-        st.session_state.update(script_seed=None, script_overrides={})
+        st.session_state.update(script_seed=None, script_overrides={}, script_resume=None)
     seed = st.session_state["script_seed"]
     overrides = st.session_state["script_overrides"]
     st.caption(
@@ -166,7 +168,7 @@ def _rolling_drive(model, state, depth, prediction):
     plays = project_script(
         model, state, depth, seed=seed, overrides=overrides, prediction=prediction
     )
-    _render_drive(plays)
+    _render_drive(plays, resume_after=st.session_state.get("script_resume"))
     if not plays:
         return
     with st.expander("Change a projected result"):
@@ -189,11 +191,21 @@ def _rolling_drive(model, state, depth, prediction):
                 value=edge["outcome"]["turnover"],
                 key=f"script-turnover-{snap}-{edge['outcome']['turnover']}",
             )
-            if st.form_submit_button("Apply result and update script"):
+            apply = st.form_submit_button("Apply result and update script")
+            state_before = plays[snap][0]["state"]
+            to_gain = state_before["distance"]
+            goal = state_before["yardline_100"]
+            convert = st.form_submit_button(
+                f"Gain the first down ({to_gain} yd)" if to_gain < goal else "Score a touchdown"
+            )
+            if apply or convert:
+                if convert:
+                    yards, turnover = min(to_gain, goal), False
                 st.session_state["script_overrides"] = {
                     **{i: result for i, result in overrides.items() if i < snap},
                     snap: (yards, turnover),
                 }
+                st.session_state["script_resume"] = snap
                 st.rerun()
 
 
@@ -207,7 +219,7 @@ def _drive_plan(tree, lineup_cutoff=None):
     st.caption(f"Estimated probability of this sequence of calls and outcomes: {mass:.2%}.")
 
 
-def _render_drive(plays, lineup_cutoff=None):
+def _render_drive(plays, lineup_cutoff=None, resume_after=None):
     from playcall.field_simulator import simulator_html
     from playcall.lineups import lineup_for
 
@@ -226,7 +238,7 @@ def _render_drive(plays, lineup_cutoff=None):
             ui.get_manifest()["dataset_version"],
         )
     script = []
-    for node, edge in plays:
+    for index, (node, edge) in enumerate(plays):
         state = node["state"]
         call = edge["call"]
         setup = node["prediction"].get("setups", {}).get(call, {}).get("options", [])
@@ -247,11 +259,22 @@ def _render_drive(plays, lineup_cutoff=None):
                 "next_distance": following["distance"],
                 "next_yards_to_goal": following["yardline_100"],
                 "overridden": edge.get("overridden", False),
+                "first_down": not following["drive_ended"] and following["down"] == 1,
+                "start_here": resume_after is not None
+                and index == min(resume_after + 1, len(plays) - 1),
                 "call_probability": node["prediction"][f"p_{call}"],
                 "players": lineup_for(best.get("personnel"), evidence),
             }
         )
     st.iframe(simulator_html(script), alt="Atlanta projected drive simulator", tab_index=0)
+    if resume_after is not None and resume_after < len(script):
+        edited = script[resume_after]
+        if edited["first_down"]:
+            st.success(
+                f"Snap {resume_after + 1} gained a first down. The script now opens at the next snap."
+                if resume_after + 1 < len(script)
+                else f"Snap {resume_after + 1} gained a first down at the end of this projection."
+            )
     if evidence:
 
         def source_label(label, url):
@@ -313,10 +336,10 @@ def predictor():
     with st.container(key="predictor-workspace"):
         field, forecast = st.columns([2.25, 1], gap="medium")
     with field:
-        st.subheader("Atlanta’s projected opening script")
+        st.subheader("Atlanta’s opening script")
         _rolling_drive(model, state, depth, tree["root"]["prediction"])
     with forecast:
-        st.subheader("Next eligible play")
+        st.subheader("Odds at the starting spot")
         ui.show_prediction(tree["root"]["prediction"], compact=True)
     with st.expander("Update from the visible setup"):
         _observed_prediction(state)
@@ -434,9 +457,26 @@ def _load_observed_model(path, signature):
 
 def _state_line(state):
     minutes, seconds = divmod(state.game_seconds_remaining, 60)
-    st.caption(
-        f"Down {state.down} · {state.distance} yd to gain · {state.yardline_100} yd to goal · "
-        f"{minutes}:{seconds:02d} remaining · ATL margin {state.score_differential:+d}"
+    ball = 100 - state.yardline_100
+    target = min(100, ball + state.distance)
+    spot = "Midfield" if ball == 50 else f"ATL {ball}" if ball < 50 else f"MIN {100 - ball}"
+    down = ("1st", "2nd", "3rd", "4th")[state.down - 1]
+    distance = "goal" if target == 100 else str(state.distance)
+    marks = (
+        f'<span class="field-position-ball" style="--ball-spot:{ball}%"></span>'
+        f'<span class="field-position-target" style="--line-to-gain:{target}%"></span>'
+        if not state.drive_ended
+        else ""
+    )
+    status = "Drive ended" if state.drive_ended else f"{down} &amp; {distance}"
+    st.html(
+        '<div class="drive-position">'
+        f"<header><strong>{status}</strong><span>{spot}</span>"
+        f"<span>{minutes}:{seconds:02d} remaining</span>"
+        f"<span>ATL margin {state.score_differential:+d}</span></header>"
+        f'<div class="field-position-track" aria-hidden="true">{marks}</div>'
+        '<div class="field-position-labels"><span>Atlanta goal line</span><span>Midfield</span>'
+        "<span>Minnesota goal line</span></div></div>"
     )
 
 
@@ -591,12 +631,13 @@ def live():
     origin = choices.get(choice)
     records = sorted(records, key=lambda item: item["created_at"])
     paths = _chains(records, None if rehearsal else origin)
-    end = next(reversed(paths))
+    saved = st.session_state.pop("live_saved_tip", None)
+    end = saved if saved in paths else next(reversed(paths))
     if len(paths) > 1:
         end = st.selectbox(
             "Recorded sequence",
             list(paths),
-            index=len(paths) - 1,
+            index=list(paths).index(end),
             format_func=lambda key: f"{paths[key][-1]['created_at']} · {len(paths[key])} plays",
         )
     events = paths[end]
@@ -620,6 +661,9 @@ def live():
             state, _ = _state_inputs(include_depth=False)
     st.subheader("Current drive state")
     _state_line(state)
+    if events and state.down == 1 and not state.drive_ended:
+        previous = events[-1]["actual"]
+        st.success(f"First down on the last recorded play ({previous['yards']:+d} yd).")
     if state.drive_ended:
         st.info(f"Drive ended · {state.end_reason}")
         _show_play_log(events, origin, rehearsal, game_id)
@@ -637,7 +681,7 @@ def live():
             _record_play_form(model, state, game_id, state_record)
     with field:
         if tree:
-            st.subheader("Remaining drive script")
+            st.subheader("How the drive could continue")
             if model is None:
                 _drive_plan(tree)
             else:
@@ -668,7 +712,7 @@ def _show_play_log(events, origin, rehearsal, game_id):
 def _record_play_form(model, state, game_id, state_record):
     from playcall.simulation import record_adaptive
 
-    with st.form("record-actual"):
+    with st.form(f"record-actual-{state_record['id'] if state_record else game_id}"):
         actual_call = st.selectbox(
             "Actual playcall",
             ["run", "pass", "punt", "field_goal"],
@@ -679,6 +723,8 @@ def _record_play_form(model, state, game_id, state_record):
         available = min(120, state.game_seconds_remaining)
         elapsed = cols[1].number_input("Seconds elapsed", 0, available, min(30, available))
         result = st.radio("Play result", ["Play continues", "Turnover", "Touchdown"])
+        if not state.drive_ended and state.distance < state.yardline_100:
+            st.caption(f"Gain {state.distance} yards for a first down.")
         st.caption("Enter the official next spot if a penalty or ruling changed it. Optional.")
         official = (
             st.number_input("Official next down", 1, 4, value=None),
@@ -688,7 +734,7 @@ def _record_play_form(model, state, game_id, state_record):
         submitted = st.form_submit_button("Record play and update", type="primary")
     if submitted:
         try:
-            record_adaptive(
+            saved = record_adaptive(
                 model,
                 state,
                 actual_call,
@@ -704,4 +750,5 @@ def _record_play_form(model, state, game_id, state_record):
         except (ValueError, RuntimeError, OSError) as error:
             st.error(str(error))
         else:
+            st.session_state["live_saved_tip"] = saved["id"]
             st.rerun()

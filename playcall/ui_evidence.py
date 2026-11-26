@@ -83,7 +83,8 @@ def overview():
     week = int(schedule.get("week", game["game_id"].split("_")[1]))
     st.html(
         '<div class="matchup-banner">'
-        '<div class="matchup-title">Atlanta Falcons<br>at Minnesota Vikings</div>'
+        '<div class="matchup-title">Atlanta Falcons<span class="versus">at</span>'
+        "Minnesota Vikings</div>"
         f'<div class="matchup-details"><p>NFL regular season, week {week}</p>'
         f"<p>{kickoff:%A, %B %d, %Y}<br>{kickoff:%I:%M %p %Z}<br>"
         f"{escape(game['stadium'])}</p></div></div>"

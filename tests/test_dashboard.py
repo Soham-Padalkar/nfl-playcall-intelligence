@@ -108,6 +108,14 @@ def test_freeze_and_adaptive_entry(monkeypatch, tmp_path):
     assert scripts[-1][0]["overridden"]
     assert scripts[-1][1]["distance"] == 10
     assert scripts[-1][1]["call"] == "run"
+    next(
+        button for button in app.button if button.label == "Gain the first down (10 yd)"
+    ).click().run()
+    assert not app.exception
+    opener, following = scripts[-1][:2]
+    assert opener["first_down"]
+    assert following["start_here"]
+    assert (following["down"], following["distance"], following["yards_to_goal"]) == (1, 10, 65)
     rest = {field.label: field.value for field in app.number_input if "days of rest" in field.label}
     assert rest == {"Atlanta days of rest": 14, "Minnesota days of rest": 7}
     branch = next(box for box in app.selectbox if box.label == "Show a branch")
@@ -160,6 +168,16 @@ def test_freeze_and_adaptive_entry(monkeypatch, tmp_path):
     assert evaluation.loc[0, "Frozen"] == 0.6
     assert evaluation.loc[1, "Adaptive"] == 0.75
     assert len(list_forecasts(ui_forecast.PREDICTIONS, kind="pregame")) == 1
+    # The official-spot inputs from the prior ruling must not carry into a new play.
+    next(field for field in app.number_input if field.label == "Yards gained").set_value(10)
+    next(button for button in app.button if button.label == "Record play and update").click().run()
+    records = list_forecasts(ui_forecast.PREDICTIONS, game_id="test-game", kind="adaptive")
+    assert not app.exception
+    assert len(records) == 3
+    assert records[2]["actual"]["official_next"] is None
+    assert (records[2]["state"]["down"], records[2]["state"]["distance"]) == (1, 10)
+    assert records[2]["state"]["yardline_100"] == 55
+    assert any("First down" in message.value for message in app.success)
 
 
 def test_alignment_respects_manual_evidence():

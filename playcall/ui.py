@@ -158,6 +158,11 @@ def show_prediction(prediction, *, compact=False):
             f'<style>[data-testid="stColumn"]:has(> div > div .forecast-count-target[data-forecast="{tenths}"]) '
             f"{{ --percent-target: {tenths}; }}</style>"
         )
+    run_share = round(prediction["p_run"] * 100, 2)
+    st.html(
+        f'<div class="probability-strip" aria-hidden="true" style="--run-share:{run_share}%">'
+        "<span></span><span></span></div>"
+    )
     if prediction.get("selected_model"):
         st.caption(f"Selected model · {prediction['selected_model']}")
     setups = prediction.get("setups", {})

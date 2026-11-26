@@ -18,7 +18,8 @@ _HEAD = """<!doctype html>
 /* Hallmark · shape: app screen · theme: Rim · signature: animated scrimmage */
 :root {
   color-scheme: dark;
-  --font-body: system-ui, sans-serif;
+  --font-body: "Barlow", system-ui, sans-serif;
+  --font-display: "Barlow Condensed", "Barlow", system-ui, sans-serif;
   --font-measure: "Geist Mono", Consolas, monospace;
   --color-ink: #f2eee6;
   --color-muted: #b9b1a4;
@@ -41,6 +42,14 @@ _HEAD = """<!doctype html>
   background: transparent;
   font-variant-numeric: tabular-nums;
 }
+@font-face {
+  font-family: "Barlow"; font-weight: 400 500; font-display: swap;
+  src: url("./app/static/fonts/barlow.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Barlow Condensed"; font-weight: 600; font-display: swap;
+  src: url("./app/static/fonts/barlow-condensed-semibold.woff2") format("woff2");
+}
 * { box-sizing: border-box }
 html, body { overflow-x: clip }
 body { margin: 0 }
@@ -52,7 +61,7 @@ button:disabled { opacity: .55; cursor: not-allowed }
   display: flex; align-items: center; flex-wrap: wrap; gap: 5px 16px;
   padding: 13px 15px 4px;
 }
-#down { font-family: var(--font-measure); font-size: 1.25rem; color: var(--color-accent) }
+#down { font-family: var(--font-display); font-size: 1.7rem; color: var(--color-accent); font-weight: 600 }
 #spot, #snap { font-size: .875rem; color: var(--color-muted) }
 #snap { margin-left: auto }
 .field {
@@ -97,6 +106,11 @@ button:disabled { opacity: .55; cursor: not-allowed }
 .scrimmage { background: var(--color-scrimmage) }
 .first-down { background: var(--color-to-gain) }
 .play-info { margin: 0 0 12px; font-size: .875rem; min-height: 1.3em; color: var(--color-ink) }
+.snap-result {
+  margin: 0; padding: 7px 15px; font-size: .875rem;
+  border-inline-start: 3px solid var(--color-to-gain); background: var(--color-inset);
+}
+.snap-result:empty { display: none }
 .player-info {
   display: flex; align-items: center; gap: 12px;
   margin: 0; padding-top: 8px; padding-bottom: 8px; min-height: 74px; line-height: 1.35;
@@ -127,6 +141,7 @@ button:disabled { opacity: .55; cursor: not-allowed }
       <span id="down"></span><span id="spot"></span><span id="snap"></span>
     </header>
     <p class="play-info" id="play-info"></p>
+    <p class="snap-result" id="snap-result" aria-live="polite"></p>
     <nav class="controls" aria-label="Drive playback">
       <button id="drive" class="primary" type="button">Play drive</button>
       <button id="play" type="button">Animate snap</button>
@@ -312,6 +327,7 @@ function resetMarkers() {
 function loadPlay(newIndex) {
   index = newIndex;
   const play = plays[index];
+  const previous = plays[index - 1];
   const hasGain = Number.isFinite(play.gain);
   const start = clamp(100 - (Number(play.yards_to_goal) || 0), 0, 100);
   const lineToGain = clamp(start + (Number(play.distance) || 0), start, 100);
@@ -342,6 +358,9 @@ function loadPlay(newIndex) {
     callLabel, play.personnel, play.formation, play.concept,
     play.overridden ? gain.replace("simulated", "entered") : gain, result, nextState,
   ].filter(Boolean).join(" / ");
+  ui["snap-result"].textContent = previous?.overridden && previous.first_down
+    ? "First down earned on snap " + index + " · Ball at " + ui.spot.textContent
+    : play.first_down ? "Projected result: first down" : "";
   ui["player-info"].textContent = "Select a position for player details. Alignment and motion are illustrative.";
   ui.prev.disabled = index === 0;
   ui.next.disabled = index === plays.length - 1;
@@ -478,7 +497,7 @@ function animate() {
 
 if (plays.length) {
   ui.simulator.hidden = false;
-  loadPlay(0);
+  loadPlay(Math.max(0, plays.findIndex(play => play.start_here)));
   new ResizeObserver(pitch).observe(ui.field);
   ui.prev.addEventListener("click", () => { stopPlayback(); loadPlay(index - 1); });
   ui.next.addEventListener("click", () => { stopPlayback(); loadPlay(index + 1); });

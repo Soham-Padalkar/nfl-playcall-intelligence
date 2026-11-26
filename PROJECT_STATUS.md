@@ -21,6 +21,8 @@ The simulator projects one result at a time and uses the resulting spot, down, d
 
 ## Dashboard redesign
 
+Editing a simulated result now opens the recalculated continuation. The simulator offers an exact gain to the line to gain, and the live form clears official spot edits between recorded plays. Browser checks verified the simulated first-down shortcut and the non-PyTorch test suite passed all 36 tests. Hallmark’s latest browser sweep still flags Streamlit iframe focus, input borders and expander spacing.
+
 The dashboard uses the Hallmark Rim design across nine pages. Chromium verified forecast count-up and reduced motion, field playback and navigation, rendered roster headshots, and the unavailable-photo fallback. The Hallmark comparison flagged generated field IDs and source links that changed with the local data refresh. All 36 tests outside the optional PyTorch test file passed. Windows Application Control blocked a PyTorch DLL during full-suite collection.
 
 ## Routing verification

@@ -1,5 +1,29 @@
 [
  {
+  "nav": "sidebar",
+  "waived": [],
+  "depth": "restyle",
+  "scope": "app",
+  "sections": [
+   "matchup overview",
+   "opening script",
+   "live field position"
+  ],
+  "signature": "animated field with first-down continuation",
+  "prompt": "Fix first-down updates and refine fonts, graphics, and titles",
+  "imagery": "field position, first-down result, probability split",
+  "entry": "drive workspace",
+  "theme": "Rim",
+  "mode": "redesign",
+  "footer": "none",
+  "shape": "app screen",
+  "axes": "dark/condensed-sans/warm",
+  "fingerprint": "rim-barlow-first-down",
+  "hero": "app screen",
+  "photos": [],
+  "date": "2026-11-26"
+ },
+ {
   "shape": "app screen",
   "scope": "app",
   "photos": [],
