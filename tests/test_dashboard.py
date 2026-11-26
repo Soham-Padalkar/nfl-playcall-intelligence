@@ -72,6 +72,16 @@ def test_dashboard_pages_without_optional_assets(monkeypatch, tmp_path):
 
 def test_freeze_and_adaptive_entry(monkeypatch, tmp_path):
     app = isolated_app(monkeypatch, tmp_path)
+    from playcall import field_simulator
+
+    scripts = []
+    render = field_simulator.simulator_html
+
+    def capture_script(plays):
+        scripts.append(plays)
+        return render(plays)
+
+    monkeypatch.setattr(field_simulator, "simulator_html", capture_script)
     game = {
         "game_id": "test-game",
         "kickoff_utc": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
@@ -81,6 +91,10 @@ def test_freeze_and_adaptive_entry(monkeypatch, tmp_path):
     monkeypatch.setattr(ui, "target_schedule", lambda game_id: {"away_rest": 14, "home_rest": 7})
     app.sidebar.radio[0].set_value("Opening-Drive Predictor").run()
     assert not app.exception
+    opener = scripts[-1][0]
+    assert (opener["down"], opener["distance"], opener["yards_to_goal"]) == (1, 10, 75)
+    assert len(opener["players"]) == 11
+    assert len(scripts[-1]) == 4
     rest = {field.label: field.value for field in app.number_input if "days of rest" in field.label}
     assert rest == {"Atlanta days of rest": 14, "Minnesota days of rest": 7}
     branch = next(box for box in app.selectbox if box.label == "Show a branch")
@@ -109,6 +123,9 @@ def test_freeze_and_adaptive_entry(monkeypatch, tmp_path):
     assert records[0]["state"]["down"] == 2
     assert records[0]["state"]["distance"] == 7
     assert records[0]["forecast"]["root"]["prediction"]["p_pass"] == 0.75
+    next_snap = scripts[-1][0]
+    assert (next_snap["down"], next_snap["distance"], next_snap["yards_to_goal"]) == (2, 7, 72)
+    assert next_snap["concept"] == "Short pass left"
     assert any("Short pass left" in entry.value for entry in app.markdown)
 
     next(field for field in app.number_input if field.label == "Yards gained").set_value(2)

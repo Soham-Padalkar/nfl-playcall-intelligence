@@ -15,6 +15,10 @@ Version 0.1.0 delivers the nine-page Streamlit application, local NFL data cache
 | Revision | Tag v0.1.0 identifies the release commit. Run `git rev-parse HEAD` for the current checkout. |
 | Next observation | After kickoff, enter actual plays and elapsed time to compare them with frozen and adaptive predictions. No actual target-game outcome was available at release. |
 
+## Interactive opening-drive simulator
+
+The opening-drive simulator replays the selected forecast path and the remaining adaptive path after an observed snap. All 39 tests passed locally. A browser check on the running dashboard verified the four-snap default scenario, eleven selectable positions, quarterback identity, snap playback and the next down. Separate browser checks covered 320 px and 860 px layouts. The November 24 team depth chart supplies projected identities. Actual game-day participation and ball trajectories remain unverified.
+
 ## Routing verification
 
 Codex CLI 0.167.1 had multi-agent support enabled. Session records verified Astra Medium for architecture and Sol Medium for implementation. Terra Medium inspected the overview screenshot. A GPT-5.6 Luna Low CLI session reviewed supplied source and test text after its separate shell launcher could not inspect the repository. The runtime logged both its model and reasoning setting. Deterministic local checks and GitHub Actions supply the test results. Seven role configurations are included for future work.

@@ -135,33 +135,96 @@ def _likely_path(node, remaining):
     return max(paths, key=lambda item: item[0], default=None)
 
 
-def _drive_plan(tree):
+@st.cache_data(show_spinner=False, max_entries=4)
+def _lineup_evidence(root, season, week, as_of, dataset_version):
+    from playcall.data import DataStore
+    from playcall.lineups import load_lineup_evidence
+
+    return load_lineup_evidence(DataStore(root), season=season, week=week, as_of=as_of)
+
+
+def _drive_plan(tree, lineup_cutoff=None):
+    from playcall.field_simulator import simulator_html
+    from playcall.lineups import lineup_for
+
     projection = _likely_path(tree["root"], tree["depth"])
     if not projection or not projection[1]:
+        st.info("No projected snaps are available from this drive state.")
         return
     mass, plays = projection
-    rows = []
-    for number, (node, edge) in enumerate(plays, start=1):
+    game = ui.context()["game"]
+    game_parts = game["game_id"].split("_")
+    evidence = None
+    if len(game_parts) == 4 and all(part.isdigit() for part in game_parts[:2]):
+        evidence = _lineup_evidence(
+            ui.DATA,
+            int(game_parts[0]),
+            int(game_parts[1]),
+            lineup_cutoff or game["kickoff_utc"],
+            ui.get_manifest()["dataset_version"],
+        )
+    script = []
+    for node, edge in plays:
         state = node["state"]
         call = edge["call"]
         setup = node["prediction"].get("setups", {}).get(call, {}).get("options", [])
         best = setup[0] if setup else {}
-        rows.append(
+        script.append(
             {
-                "Snap": number,
-                "Down": state["down"],
-                "To gain": state["distance"],
-                "Call": call.title(),
-                "Personnel": best.get("personnel", "Unavailable"),
-                "Formation": best.get("formation", "Unavailable"),
-                "Concept family": best.get("concept", "Unavailable"),
-                "Simulated gain": edge["outcome"]["yards"],
+                "down": state["down"],
+                "distance": state["distance"],
+                "yards_to_goal": state["yardline_100"],
+                "call": call,
+                "personnel": best.get("personnel", "Unavailable"),
+                "formation": best.get("formation", "Unavailable"),
+                "concept": best.get("concept", "Unavailable"),
+                "gain": edge["outcome"]["yards"],
+                "end_reason": edge["node"]["state"].get("end_reason"),
+                "players": lineup_for(best.get("personnel"), evidence),
             }
         )
-    st.dataframe(rows, hide_index=True)
+    st.iframe(simulator_html(script), alt="Atlanta projected drive simulator")
+    if evidence:
+
+        def source_label(label, url):
+            return f"[{label}]({url})" if url else label
+
+        st.caption(
+            "Projected lineup · "
+            + " · ".join(
+                (
+                    source_label(
+                        f"Depth chart {evidence.depth_timestamp or 'unavailable'}",
+                        evidence.depth_source,
+                    ),
+                    source_label(
+                        f"Roster week {evidence.roster_week or 'unavailable'}",
+                        evidence.roster_source,
+                    ),
+                    source_label(
+                        f"Injury report week {evidence.injury_week or 'unavailable'}",
+                        evidence.injury_source,
+                    ),
+                )
+            )
+        )
+    with st.expander("View script as a table"):
+        columns = {
+            "down": "Down",
+            "distance": "To gain",
+            "call": "Call",
+            "personnel": "Personnel",
+            "formation": "Formation",
+            "concept": "Concept family",
+            "gain": "Simulated gain",
+        }
+        rows = pd.DataFrame(script, columns=list(columns)).rename(columns=columns)
+        rows.insert(0, "Snap", range(1, len(rows) + 1))
+        st.dataframe(rows, hide_index=True)
     st.caption(
-        f"Estimated path probability {mass:.2%}. Later snaps depend on earlier simulated gains. "
-        "The simulation covers eligible run/pass decisions. Kicks can be logged when they occur."
+        f"Estimated probability of this sequence of calls and outcomes: {mass:.2%}. "
+        "Each gain sets up the next snap. Fourth-down projections assume Atlanta goes for it. "
+        "Player spacing, targets and ball paths are illustrative."
     )
 
 
@@ -174,17 +237,19 @@ def predictor():
 
     st.caption("Explore Atlanta’s opening drive or switch to the live play log.")
     st.button("Open live play log", on_click=_show_live_page)
-    state, depth = _state_inputs()
-    with st.expander("Update from the visible setup"):
-        _observed_prediction(state)
+    with st.expander("Set starting down, distance and field position"):
+        state, depth = _state_inputs()
     model = ui.require_model()
     if model is None:
         return
     tree = opening_tree(model, state, depth=depth)
+    st.subheader("Atlanta’s projected opening script")
+    _drive_plan(tree)
     st.subheader("Next eligible play")
     ui.show_prediction(tree["root"]["prediction"])
+    with st.expander("Update from the visible setup"):
+        _observed_prediction(state)
     st.subheader("Opening-drive branches")
-    _drive_plan(tree)
     _tree(tree)
     game = ui.context()["game"]
     if datetime.now(UTC) >= datetime.fromisoformat(game["kickoff_utc"]):
@@ -468,6 +533,8 @@ def live():
         with st.expander("Locked pregame prediction"):
             st.caption(f"Saved {origin['created_at']}")
             ui.show_prediction(origin["forecast"]["root"]["prediction"])
+            if st.checkbox("Replay the frozen opening script"):
+                _drive_plan(origin["forecast"], origin["created_at"])
             st.download_button(
                 "Download frozen forecast",
                 json.dumps(origin, indent=2),
@@ -501,8 +568,8 @@ def live():
     if pending:
         ui.show_prediction(pending)
     if tree:
-        with st.expander("Updated drive scenario"):
-            _drive_plan(tree)
+        st.subheader("Remaining drive script")
+        _drive_plan(tree)
     with st.expander("Update from the visible setup"):
         _observed_prediction(state, [event["actual"]["call"] for event in events])
     if model is None:

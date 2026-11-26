@@ -76,7 +76,7 @@ The local task runs at 6 a.m. through December 1, 2026. It requires this checkou
 
 ### Explore Atlanta’s first drive
 
-Open **Opening-Drive Predictor** to see a projected sequence of up to six eligible snaps. Each row shows down, distance, run or pass, offensive personnel, formation, broad concept family and a simulated gain. Use **Explore conditional branches** to check how a different result changes the next call. Select **Freeze pregame forecast** to save the current tree with its assumptions.
+Open **Opening-Drive Predictor** to watch Atlanta’s projected opening script. Play the sequence or step through individual snaps. Select a position icon to see the projected Falcon for that spot. Each snap uses the forecast’s personnel group, formation, concept family and simulated gain. The ball path and player spacing illustrate the play. The depth chart supplies projected identities. The default script covers four eligible snaps, and the starting-state controls let you choose up to six. Use **Explore conditional branches** to check how a different result changes the next call. Select **Freeze pregame forecast** to save the current tree with its assumptions.
 
 Select **Open live play log**. Record the actual call, yards, seconds used and result after each Atlanta snap. The dashboard computes the new down and distance and refreshes the next play and remaining drive scenario. When a penalty or ruling changes the spot, enter all three official next-state fields. Before kickoff, entries go to the rehearsal log.
 
