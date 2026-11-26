@@ -5,6 +5,7 @@ import os
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from random import Random
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
@@ -100,6 +101,63 @@ def _node(model, state, mass, detailed=False):
         if not detailed and hasattr(model, "predict_setups"):
             prediction["setups"] = model.predict_setups(state, prediction)
     return {"state": asdict(state), "prediction": prediction, "mass": mass, "children": []}
+
+
+def project_script(model, state, depth, *, seed=None, overrides=None, prediction=None):
+    """Reforecast after each result, optionally substituting (yards, turnover) by snap."""
+    random = Random(seed) if seed is not None else None
+    plays = []
+    for index in range(depth):
+        if state.drive_ended or not state.game_seconds_remaining:
+            break
+        node = (
+            _node(model, state, 1.0)
+            if index or prediction is None
+            else {"state": asdict(state), "prediction": prediction}
+        )
+        p_pass = node["prediction"]["p_pass"]
+        call = "pass" if (random.random() if random else 0.5) <= p_pass else "run"
+        outcomes = model.outcome_distribution(state, call)
+        if not outcomes:
+            break
+        if random:
+            outcome = random.choices(outcomes, weights=[x["probability"] for x in outcomes])[0]
+        else:
+            # A median summarizes yardage across all comparable plays. The exact-gain
+            # mode overrepresents zero-yard passes because other gains span many values.
+            ongoing = [item for item in outcomes if not item["turnover"]] or outcomes
+            half = sum(item["probability"] for item in ongoing) / 2
+            cumulative = 0.0
+            for outcome in sorted(ongoing, key=lambda item: item["yards"]):
+                cumulative += outcome["probability"]
+                if cumulative >= half:
+                    break
+        overridden = index in (overrides or {})
+        if overridden:
+            yards, turnover = overrides[index]
+            outcome = {"yards": yards, "turnover": turnover}
+        state = advance_state(
+            state,
+            call,
+            outcome["yards"],
+            turnover=outcome["turnover"],
+            touchdown=outcome.get("touchdown", False),
+            safety=outcome.get("safety", False),
+            elapsed_seconds=min(30, state.game_seconds_remaining),
+        )
+        state = replace(state, personnel=None)
+        plays.append(
+            (
+                node,
+                {
+                    "call": call,
+                    "outcome": outcome,
+                    "overridden": overridden,
+                    "node": {"state": asdict(state)},
+                },
+            )
+        )
+    return plays
 
 
 def opening_tree(model, state, depth=3, beam_width=8):

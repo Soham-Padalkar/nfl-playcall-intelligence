@@ -17,7 +17,7 @@ Version 0.1.0 delivers the nine-page Streamlit application, local NFL data cache
 
 ## Interactive opening-drive simulator
 
-The opening-drive simulator replays the selected forecast path and the remaining adaptive path after an observed snap. All 39 tests passed locally. A browser check on the running dashboard verified the four-snap default scenario, eleven selectable positions, quarterback identity, snap playback and the next down. Separate browser checks covered 320 px and 860 px layouts. The November 24 team depth chart supplies projected identities. Actual game-day participation and ball trajectories remain unverified.
+The simulator projects one result at a time and uses the resulting spot, down, distance, and recent calls for the next forecast. The default takes the median non-turnover gain for the leading call. Users can sample a new drive or substitute a result mid-script. All 40 tests passed locally. The browser showed 2nd & 7 after the default three-yard opening run and 1st & 10 at the Atlanta 40 after a 15-yard override. The November 24 team depth chart supplies projected identities. Actual game-day participation and ball trajectories remain unverified.
 
 ## Routing verification
 

@@ -273,9 +273,19 @@ function loadPlay(newIndex) {
   ui.snap.textContent = "Snap " + (index + 1) + " of " + plays.length;
   const gain = hasGain ? (play.gain > 0 ? "+" : "") + play.gain + " yd simulated" : "Gain unavailable";
   const call = play.call ? String(play.call).replace(/^./, letter => letter.toUpperCase()) : "";
+  const callLabel = Number.isFinite(play.call_probability)
+    ? call + " (" + Math.round(play.call_probability * 100) + "%)" : call;
   const result = call === "Pass" && play.gain === 0 ? "Completion unknown" : "";
+  const nextSpot = 100 - play.next_yards_to_goal;
+  const nextField = nextSpot === 50 ? "midfield" :
+    (nextSpot < 50 ? "ATL " + nextSpot : "MIN " + (100 - nextSpot));
+  const nextState = play.end_reason || (play.next_down
+    ? "Next: " + ordinal[play.next_down] + " & " +
+      (play.next_distance >= play.next_yards_to_goal ? "Goal" : play.next_distance) +
+      " at " + nextField : "");
   ui["play-info"].textContent = [
-    call, play.personnel, play.formation, play.concept, gain, result, play.end_reason,
+    callLabel, play.personnel, play.formation, play.concept,
+    play.overridden ? gain.replace("simulated", "entered") : gain, result, nextState,
   ].filter(Boolean).join(" · ");
   ui["player-info"].textContent = "Select a player for details. Alignment and motion are illustrative.";
   ui.prev.disabled = index === 0;

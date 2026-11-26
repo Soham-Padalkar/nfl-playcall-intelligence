@@ -143,15 +143,77 @@ def _lineup_evidence(root, season, week, as_of, dataset_version):
     return load_lineup_evidence(DataStore(root), season=season, week=week, as_of=as_of)
 
 
+def _rolling_drive(model, state, depth, prediction):
+    from secrets import randbits
+
+    from playcall.simulation import project_script
+
+    context = (state, depth, model.version)
+    if st.session_state.get("script_context") != context:
+        st.session_state.update(script_context=context, script_seed=None, script_overrides={})
+    buttons = st.columns(2)
+    if buttons[0].button("Simulate another drive"):
+        st.session_state.update(script_seed=randbits(64), script_overrides={})
+    if buttons[1].button("Reset simulation"):
+        st.session_state.update(script_seed=None, script_overrides={})
+    seed = st.session_state["script_seed"]
+    overrides = st.session_state["script_overrides"]
+    st.caption(
+        "Sampled drive · Calls and results are drawn from their predicted distributions."
+        if seed is not None
+        else "Projected drive · Each snap uses the leading call and its median non-turnover gain."
+    )
+    plays = project_script(
+        model, state, depth, seed=seed, overrides=overrides, prediction=prediction
+    )
+    _render_drive(plays)
+    if not plays:
+        return
+    with st.expander("Change a projected result"):
+        snap = st.selectbox(
+            "Snap to change",
+            range(len(plays)),
+            format_func=lambda i: f"Snap {i + 1} · {plays[i][1]['call'].title()}",
+        )
+        with st.form("change-script-result"):
+            edge = plays[snap][1]
+            yards = st.number_input(
+                "Yards gained on this snap",
+                -99,
+                99,
+                edge["outcome"]["yards"],
+                key=f"script-yards-{snap}-{edge['outcome']['yards']}",
+            )
+            turnover = st.checkbox(
+                "Turnover on this snap",
+                value=edge["outcome"]["turnover"],
+                key=f"script-turnover-{snap}-{edge['outcome']['turnover']}",
+            )
+            if st.form_submit_button("Apply result and update script"):
+                st.session_state["script_overrides"] = {
+                    **{i: result for i, result in overrides.items() if i < snap},
+                    snap: (yards, turnover),
+                }
+                st.rerun()
+
+
 def _drive_plan(tree, lineup_cutoff=None):
+    projection = _likely_path(tree["root"], tree["depth"])
+    if not projection:
+        _render_drive([])
+        return
+    mass, plays = projection
+    _render_drive(plays, lineup_cutoff)
+    st.caption(f"Estimated probability of this sequence of calls and outcomes: {mass:.2%}.")
+
+
+def _render_drive(plays, lineup_cutoff=None):
     from playcall.field_simulator import simulator_html
     from playcall.lineups import lineup_for
 
-    projection = _likely_path(tree["root"], tree["depth"])
-    if not projection or not projection[1]:
+    if not plays:
         st.info("No projected snaps are available from this drive state.")
         return
-    mass, plays = projection
     game = ui.context()["game"]
     game_parts = game["game_id"].split("_")
     evidence = None
@@ -169,6 +231,7 @@ def _drive_plan(tree, lineup_cutoff=None):
         call = edge["call"]
         setup = node["prediction"].get("setups", {}).get(call, {}).get("options", [])
         best = setup[0] if setup else {}
+        following = edge["node"]["state"]
         script.append(
             {
                 "down": state["down"],
@@ -179,7 +242,12 @@ def _drive_plan(tree, lineup_cutoff=None):
                 "formation": best.get("formation", "Unavailable"),
                 "concept": best.get("concept", "Unavailable"),
                 "gain": edge["outcome"]["yards"],
-                "end_reason": edge["node"]["state"].get("end_reason"),
+                "end_reason": following.get("end_reason"),
+                "next_down": following["down"],
+                "next_distance": following["distance"],
+                "next_yards_to_goal": following["yardline_100"],
+                "overridden": edge.get("overridden", False),
+                "call_probability": node["prediction"][f"p_{call}"],
                 "players": lineup_for(best.get("personnel"), evidence),
             }
         )
@@ -222,7 +290,6 @@ def _drive_plan(tree, lineup_cutoff=None):
         rows.insert(0, "Snap", range(1, len(rows) + 1))
         st.dataframe(rows, hide_index=True)
     st.caption(
-        f"Estimated probability of this sequence of calls and outcomes: {mass:.2%}. "
         "Each gain sets up the next snap. Fourth-down projections assume Atlanta goes for it. "
         "Player spacing, targets and ball paths are illustrative."
     )
@@ -244,7 +311,7 @@ def predictor():
         return
     tree = opening_tree(model, state, depth=depth)
     st.subheader("Atlanta’s projected opening script")
-    _drive_plan(tree)
+    _rolling_drive(model, state, depth, tree["root"]["prediction"])
     st.subheader("Next eligible play")
     ui.show_prediction(tree["root"]["prediction"])
     with st.expander("Update from the visible setup"):
@@ -533,7 +600,7 @@ def live():
         with st.expander("Locked pregame prediction"):
             st.caption(f"Saved {origin['created_at']}")
             ui.show_prediction(origin["forecast"]["root"]["prediction"])
-            if st.checkbox("Replay the frozen opening script"):
+            if st.checkbox("Replay a path from the frozen forecast tree"):
                 _drive_plan(origin["forecast"], origin["created_at"])
             st.download_button(
                 "Download frozen forecast",
@@ -569,7 +636,10 @@ def live():
         ui.show_prediction(pending)
     if tree:
         st.subheader("Remaining drive script")
-        _drive_plan(tree)
+        if model is None:
+            _drive_plan(tree)
+        else:
+            _rolling_drive(model, state, tree["depth"], pending)
     with st.expander("Update from the visible setup"):
         _observed_prediction(state, [event["actual"]["call"] for event in events])
     if model is None:

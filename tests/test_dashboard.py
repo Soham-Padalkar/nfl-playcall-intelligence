@@ -6,7 +6,7 @@ from pathlib import Path
 from streamlit.testing.v1 import AppTest
 
 from playcall import ui, ui_forecast
-from playcall.simulation import list_forecasts
+from playcall.simulation import GameState, list_forecasts, project_script
 from playcall.ui_tools import _snap_alignment
 
 
@@ -18,6 +18,8 @@ class TestForecastModel:
 
     def predict(self, state):
         pass_share = 0.6 if state.down == 1 else 0.75
+        if state.down == 2 and state.distance == 10:
+            pass_share = 0.35
         prediction = {"p_pass": pass_share, "p_run": 1 - pass_share, "selected_model": "test"}
         return {**prediction, "setups": self.predict_setups(state, prediction)}
 
@@ -95,6 +97,17 @@ def test_freeze_and_adaptive_entry(monkeypatch, tmp_path):
     assert (opener["down"], opener["distance"], opener["yards_to_goal"]) == (1, 10, 75)
     assert len(opener["players"]) == 11
     assert len(scripts[-1]) == 4
+    assert (opener["gain"], opener["next_down"], opener["next_distance"]) == (8, 2, 2)
+    next(
+        field for field in app.number_input if field.label == "Yards gained on this snap"
+    ).set_value(0)
+    next(
+        button for button in app.button if button.label == "Apply result and update script"
+    ).click().run()
+    assert not app.exception
+    assert scripts[-1][0]["overridden"]
+    assert scripts[-1][1]["distance"] == 10
+    assert scripts[-1][1]["call"] == "run"
     rest = {field.label: field.value for field in app.number_input if "days of rest" in field.label}
     assert rest == {"Atlanta days of rest": 14, "Minnesota days of rest": 7}
     branch = next(box for box in app.selectbox if box.label == "Show a branch")
@@ -167,3 +180,23 @@ def test_projected_drive_ignores_a_high_mass_path_pruned_before_the_horizon():
     mass, path = ui_forecast._likely_path(node(1, [pruned, completed]), 2)
     assert mass == 0.2
     assert [edge["call"] for _, edge in path] == ["run", "pass"]
+
+
+def test_drive_uses_representative_gain_and_stops_on_overridden_turnover():
+    class SplitOutcomes(TestForecastModel):
+        def outcome_distribution(self, state, call):
+            return [
+                {"yards": yards, "turnover": False, "probability": probability}
+                for yards, probability in [(0, 0.4), (4, 0.35), (8, 0.25)]
+            ]
+
+    model = SplitOutcomes()
+    state = GameState()
+    script = project_script(model, state, 3)
+    assert script[0][1]["outcome"]["yards"] == 4
+    assert script[1][0]["state"]["distance"] == 6
+    assert script[1][0]["state"]["recent_calls"] == ("pass",)
+    assert project_script(model, state, 3, seed=12) == project_script(model, state, 3, seed=12)
+    ended = project_script(model, state, 3, overrides={0: (2, True)})
+    assert len(ended) == 1
+    assert ended[0][1]["node"]["state"]["end_reason"] == "turnover"
