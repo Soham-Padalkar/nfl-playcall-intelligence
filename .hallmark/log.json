@@ -1,0 +1,28 @@
+[
+ {
+  "shape": "app screen",
+  "scope": "app",
+  "photos": [],
+  "prompt": "Redesign the existing dashboard while preserving its functionality",
+  "depth": "full",
+  "theme": "Rim",
+  "axes": "dark/grotesk-sans/warm",
+  "entry": "device-friendly forecast workspace",
+  "hero": "app screen",
+  "footer": "none",
+  "sections": [
+   "matchup overview",
+   "opening-drive field",
+   "live entry",
+   "evaluation",
+   "research screens"
+  ],
+  "imagery": "animated scrimmage field",
+  "nav": "sidebar",
+  "mode": "redesign",
+  "waived": [],
+  "signature": "live field and snap result",
+  "fingerprint": "rim-app-nfl-playcall",
+  "date": "2026-11-26"
+ }
+]

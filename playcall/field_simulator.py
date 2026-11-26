@@ -15,67 +15,98 @@ _HEAD = """<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Opening-drive field simulator</title>
 <style>
+/* Hallmark · shape: app screen · theme: Rim · signature: animated scrimmage */
 :root {
   color-scheme: dark;
-  font-family: system-ui, sans-serif;
-  color: #f4f7f6;
+  --font-body: system-ui, sans-serif;
+  --font-measure: "Geist Mono", Consolas, monospace;
+  --color-ink: #f2eee6;
+  --color-muted: #b9b1a4;
+  --color-panel: #1c1b18;
+  --color-inset: #151412;
+  --color-rule: #514a41;
+  --color-accent: #ff9a62;
+  --color-accent-ink: #1b110b;
+  --color-focus: #ffc29d;
+  --color-turf: #243b32;
+  --color-turf-alt: #294337;
+  --color-endzone: #162b25;
+  --color-hash: #a7c3ae91;
+  --color-scrimmage: #9cc9ef;
+  --color-to-gain: #ffc47d;
+  --color-player: #742c29;
+  --color-ball: #8b4f31;
+  font-family: var(--font-body);
+  color: var(--color-ink);
   background: transparent;
   font-variant-numeric: tabular-nums;
 }
 * { box-sizing: border-box }
+html, body { overflow-x: clip }
 body { margin: 0 }
 button { font: inherit; cursor: pointer }
-button:focus-visible { outline: 3px solid #fff09b; outline-offset: 3px }
-button:disabled { opacity: .45; cursor: default }
-.shell { background: #111d1b; border: 1px solid #40504a; border-radius: 16px; overflow: hidden }
+button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px }
+button:disabled { opacity: .55; cursor: not-allowed }
+.shell { background: var(--color-panel); border: 1px solid var(--color-rule) }
 .scoreboard {
   display: flex; align-items: center; flex-wrap: wrap; gap: 5px 16px;
-  padding: 12px 16px; border-bottom: 1px solid #40504a;
+  padding: 13px 15px 4px;
 }
-#down { font-size: 1.13rem; font-weight: 800 }
-#spot { font-size: .86rem; color: #c7d5cf }
-#snap { margin-left: auto; color: #e6eee9; font-weight: 700; font-size: .82rem }
+#down { font-family: var(--font-measure); font-size: 1.25rem; color: var(--color-accent) }
+#spot, #snap { font-size: .875rem; color: var(--color-muted) }
+#snap { margin-left: auto }
 .field {
-  position: relative; height: clamp(310px, 48vw, 390px);
-  isolation: isolate; overflow: hidden; background: #1a6243;
-  border-block: 2px solid #ecf5e9;
+  position: relative; height: clamp(310px, 60vw, 420px);
+  isolation: isolate; overflow: clip; background: var(--color-turf);
+  border-block: 1px solid var(--color-rule);
 }
 .field canvas, .markers, .ball-layer { position: absolute; inset: 0; width: 100%; height: 100% }
 .ball-layer { pointer-events: none }
 .player, .ball { position: absolute; transform: translate(-50%, -50%) }
 .player {
   display: grid; place-items: center; align-content: center; padding: 0;
-  width: 38px; height: 38px; border: 2px solid #ffe3e6; border-radius: 50%;
-  background: #aa1737; color: #fff; font-size: .89rem; font-weight: 800; line-height: 1;
-  box-shadow: 0 3px 5px #0008;
+  width: 38px; height: 38px; border: 1px solid var(--color-ink);
+  background: var(--color-player); color: var(--color-ink);
+  font-family: var(--font-measure); font-size: .89rem; font-weight: 700; line-height: 1;
 }
-.player.line { background: #1c2930; border-color: #e4eef2 }
-.player small { font-size: .55rem; margin-top: 2px; font-weight: 700; opacity: .97 }
-.player:hover, .player[aria-pressed="true"] { border-color: #fff09b; box-shadow: 0 0 0 2px #24270d }
+.player.line { background: var(--color-inset) }
+.player small { font-family: var(--font-body); font-size: .57rem; margin-top: 2px }
+.player:hover, .player[aria-pressed="true"] {
+  background: var(--color-accent); color: var(--color-accent-ink); border-color: var(--color-focus);
+}
 .ball {
-  border-radius: 75% 25% 75% 25%; width: 15px; height: 9px; background: #743624;
-  border: 1px solid #fff5dc; box-shadow: 0 1px 4px #000b; z-index: 1;
+  border-radius: 75% 25% 75% 25%; width: 15px; height: 9px; background: var(--color-ball);
+  border: 1px solid var(--color-ink); z-index: 1;
 }
-.controls { display: flex; flex-wrap: wrap; gap: 7px; padding: 12px 14px 8px }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 15px }
 .controls button {
-  border: 1px solid #667e72; border-radius: 7px; padding: 6px 10px; min-height: 38px;
-  color: #f4f7f6; background: #21342d; font-size: .86rem; font-weight: 700;
+  border: 1px solid var(--color-rule); padding: 6px 10px; min-height: 44px;
+  color: var(--color-ink); background: var(--color-inset); font-size: .875rem; font-weight: 500;
 }
-.controls button.primary { background: #ecf6e9; color: #13291d; border-color: #ecf6e9 }
-.controls button:not(:disabled):hover { filter: brightness(1.19) }
+.controls button.primary {
+  background: var(--color-accent); color: var(--color-accent-ink); border-color: var(--color-accent);
+}
+.controls button:not(:disabled):hover { border-color: var(--color-focus) }
+.controls button:not(:disabled):active { transform: translateY(1px) }
 .legend, .play-info, .player-info { padding: 0 15px }
 .legend {
   display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 1px 0 9px;
-  font-size: .74rem; color: #cbd8d1;
+  font-size: .75rem; color: var(--color-muted);
 }
 .legend i { display: inline-block; width: 12px; height: 3px; vertical-align: middle; margin-right: 5px }
-.scrimmage { background: #8ad1ff }
-.first-down { background: #ffe76f }
-.play-info { margin: 0 0 7px; font-size: .86rem; min-height: 1.3em }
+.scrimmage { background: var(--color-scrimmage) }
+.first-down { background: var(--color-to-gain) }
+.play-info { margin: 0 0 12px; font-size: .875rem; min-height: 1.3em; color: var(--color-ink) }
 .player-info {
-  margin: 0; padding-top: 8px; padding-bottom: 11px; min-height: 39px; line-height: 1.35;
-  border-top: 1px solid #40504a; color: #ecf4ef; font-size: .85rem;
+  display: flex; align-items: center; gap: 12px;
+  margin: 0; padding-top: 8px; padding-bottom: 8px; min-height: 74px; line-height: 1.35;
+  border-top: 1px solid var(--color-rule); color: var(--color-ink); font-size: .875rem;
 }
+.player-info img {
+  width: 64px; height: 56px; flex: none; object-fit: contain;
+  background: var(--color-inset); border: 1px solid var(--color-rule);
+}
+.player-info span { display: block; color: var(--color-muted) }
 .empty { padding: 18px }
 @media (max-width: 500px) {
   .player { width: 29px; height: 29px; font-size: .72rem }
@@ -95,26 +126,27 @@ button:disabled { opacity: .45; cursor: default }
     <header class="scoreboard" aria-live="polite">
       <span id="down"></span><span id="spot"></span><span id="snap"></span>
     </header>
+    <p class="play-info" id="play-info"></p>
+    <nav class="controls" aria-label="Drive playback">
+      <button id="drive" class="primary" type="button">Play drive</button>
+      <button id="play" type="button">Animate snap</button>
+      <button id="prev" type="button">Previous</button>
+      <button id="next" type="button">Next</button>
+    </nav>
+    <div class="player-info" id="player-info" aria-live="polite"></div>
     <div class="field" id="field" role="group" aria-label="Atlanta offensive alignment">
       <canvas id="surface" aria-hidden="true"></canvas>
       <div class="markers" id="markers"></div>
       <div class="ball-layer" aria-hidden="true"><span class="ball" id="ball" hidden></span></div>
     </div>
-    <nav class="controls" aria-label="Drive playback">
-      <button id="prev" type="button">‹ Previous</button>
-      <button id="next" type="button">Next ›</button>
-      <button id="play" class="primary" type="button">Animate snap</button>
-      <button id="drive" type="button">Play drive</button>
-    </nav>
     <p class="legend">
       <span><i class="scrimmage"></i>Line of scrimmage</span>
       <span><i class="first-down"></i>Line to gain</span>
       <span>Offense moves up</span>
     </p>
-    <p class="play-info" id="play-info"></p>
-    <p class="player-info" id="player-info" aria-live="polite"></p>
   </div>
   <p id="empty" class="empty" hidden>No projected snaps are available.</p>
+  <noscript><p class="empty">Enable JavaScript to replay the script on the field.</p></noscript>
 </main>
 <script id="plays" type="application/json">"""
 
@@ -127,6 +159,8 @@ const ui = Object.fromEntries(
 );
 const plays = JSON.parse(ui.plays.textContent);
 const ctx = ui.surface.getContext("2d");
+const theme = getComputedStyle(document.documentElement);
+const color = name => theme.getPropertyValue("--color-" + name).trim();
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const lineSlots = ["LT", "LG", "C", "RG", "RT"];
 const ordinal = ["", "1st", "2nd", "3rd", "4th"];
@@ -156,10 +190,10 @@ function pitch() {
   const top = snap.bottom + snap.span;
   const y = yard => (top - yard) / snap.span * height;
 
-  ctx.fillStyle = "#123b36";
+  ctx.fillStyle = color("endzone");
   ctx.fillRect(0, 0, width, height);
   for (let yard = 0; yard < 100; yard += 5) {
-    ctx.fillStyle = yard % 10 === 0 ? "#245840" : "#28654a";
+    ctx.fillStyle = color(yard % 10 === 0 ? "turf" : "turf-alt");
     ctx.fillRect(0, y(yard + 5), width, y(yard) - y(yard + 5));
   }
 
@@ -167,7 +201,7 @@ function pitch() {
     if (yard < snap.bottom || yard > top) continue;
     const isGoal = yard === 0 || yard === 100;
     ctx.beginPath();
-    ctx.strokeStyle = isGoal ? "#f4fff6" : "#ecfff0a3";
+    ctx.strokeStyle = color(isGoal ? "ink" : "hash");
     ctx.lineWidth = isGoal ? 2 : 1;
     const marks = yard % 5 === 0 ? [[0, 1]] : [
       [0, .018], [.438, .452], [.548, .562], [.982, 1],
@@ -178,22 +212,22 @@ function pitch() {
     }
     ctx.stroke();
     if (!isGoal && yard % 10 === 0) {
-      ctx.fillStyle = "#eff9f0";
-      ctx.font = "700 13px system-ui";
+      ctx.fillStyle = color("ink");
+      ctx.font = "600 13px " + theme.getPropertyValue("--font-measure");
       ctx.textAlign = "center";
       const label = String(Math.min(yard, 100 - yard));
       ctx.fillText(label, width * .09, y(yard) - 5);
       ctx.fillText(label, width * .91, y(yard) - 5);
     }
   }
-  for (const [yard, color] of [[snap.start, "#8ad1ff"], [snap.lineToGain, "#ffe76f"]]) {
-    ctx.fillStyle = color;
+  for (const [yard, marker] of [[snap.start, "scrimmage"], [snap.lineToGain, "to-gain"]]) {
+    ctx.fillStyle = color(marker);
     ctx.fillRect(0, y(yard) - 1, width, 2);
   }
 
-  ctx.font = "800 15px system-ui";
+  ctx.font = "600 15px " + theme.getPropertyValue("--font-body");
   ctx.textAlign = "center";
-  ctx.fillStyle = "#e0f0e4";
+  ctx.fillStyle = color("ink");
   if (top >= 104) ctx.fillText("MINNESOTA", width / 2, y(105) + 5);
   if (snap.bottom <= -4) ctx.fillText("ATLANTA", width / 2, y(-5) + 5);
 }
@@ -237,13 +271,34 @@ function alignPlayers(players, formation) {
 
 function showPlayer(item) {
   const { player, slot } = item;
-  const identity = [player.name || "Player unassigned", player.number == null
+  const name = document.createElement("strong");
+  name.textContent = player.name || "Player unassigned";
+  const status = document.createElement("span");
+  status.textContent = [player.number == null
     || player.number === "" ? "" : "#" + player.number,
-    player.position || slot, player.status || ""].filter(Boolean).join(" · ");
+    player.position || slot, player.status || ""].filter(Boolean).join(" / ");
+  const details = document.createElement("div");
+  details.append(name, status);
+  const panel = ui["player-info"];
+  panel.replaceChildren(details);
+  const photoUnavailable = () => {
+    const message = document.createElement("span");
+    message.textContent = "Headshot unavailable";
+    details.append(message);
+  };
+  if (player.headshot_url) {
+    const photo = document.createElement("img");
+    photo.alt = "Headshot of " + player.name;
+    photo.referrerPolicy = "no-referrer";
+    photo.addEventListener("error", () => { photo.remove(); photoUnavailable(); }, { once: true });
+    photo.src = player.headshot_url;
+    panel.prepend(photo);
+  } else if (player.name) {
+    photoUnavailable();
+  }
   for (const marker of snap.alignment) {
     marker.button.setAttribute("aria-pressed", String(marker === item));
   }
-  ui["player-info"].textContent = identity;
 }
 
 function resetMarkers() {
@@ -286,8 +341,8 @@ function loadPlay(newIndex) {
   ui["play-info"].textContent = [
     callLabel, play.personnel, play.formation, play.concept,
     play.overridden ? gain.replace("simulated", "entered") : gain, result, nextState,
-  ].filter(Boolean).join(" · ");
-  ui["player-info"].textContent = "Select a player for details. Alignment and motion are illustrative.";
+  ].filter(Boolean).join(" / ");
+  ui["player-info"].textContent = "Select a position for player details. Alignment and motion are illustrative.";
   ui.prev.disabled = index === 0;
   ui.next.disabled = index === plays.length - 1;
   ui.play.disabled = !hasGain;

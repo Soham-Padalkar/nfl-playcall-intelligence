@@ -210,8 +210,18 @@ def _selection(candidates, evidence, used):
         status = game_status or "Game status unknown"
         if practice:
             status = f"{practice} · {status}"
-        return {"name": name, "number": int(number) if pd.notna(number) else None, "status": status}
-    return {"name": None, "number": None, "status": "Identity unavailable"}
+        headshot = _text(roster.get("headshot_url"))
+        if not re.fullmatch(
+            r"https://(?:static\.www\.nfl\.com|a\.espncdn\.com)/[^\s]+", headshot or ""
+        ):
+            headshot = None
+        return {
+            "name": name,
+            "number": int(number) if pd.notna(number) else None,
+            "status": status,
+            "headshot_url": headshot,
+        }
+    return {"name": None, "number": None, "status": "Identity unavailable", "headshot_url": None}
 
 
 def lineup_for(personnel, evidence=None):

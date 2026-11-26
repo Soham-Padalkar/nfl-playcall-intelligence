@@ -1,10 +1,17 @@
 [theme]
 base = "dark"
-primaryColor = "#84eac6"
-backgroundColor = "#0c121d"
-secondaryBackgroundColor = "#141e2e"
-textColor = "#e8eef7"
+primaryColor = "#ff9a62"
+backgroundColor = "#151412"
+secondaryBackgroundColor = "#1c1b18"
+textColor = "#f2eee6"
+linkColor = "#9cc9ef"
+borderColor = "#464039"
+baseRadius = "none"
+buttonRadius = "none"
 font = "sans serif"
 
 [client]
 toolbarMode = "minimal"
+
+[server]
+enableStaticServing = true

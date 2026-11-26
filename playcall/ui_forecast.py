@@ -251,7 +251,7 @@ def _render_drive(plays, lineup_cutoff=None):
                 "players": lineup_for(best.get("personnel"), evidence),
             }
         )
-    st.iframe(simulator_html(script), alt="Atlanta projected drive simulator")
+    st.iframe(simulator_html(script), alt="Atlanta projected drive simulator", tab_index=0)
     if evidence:
 
         def source_label(label, url):
@@ -310,10 +310,14 @@ def predictor():
     if model is None:
         return
     tree = opening_tree(model, state, depth=depth)
-    st.subheader("Atlanta’s projected opening script")
-    _rolling_drive(model, state, depth, tree["root"]["prediction"])
-    st.subheader("Next eligible play")
-    ui.show_prediction(tree["root"]["prediction"])
+    with st.container(key="predictor-workspace"):
+        field, forecast = st.columns([2.25, 1], gap="medium")
+    with field:
+        st.subheader("Atlanta’s projected opening script")
+        _rolling_drive(model, state, depth, tree["root"]["prediction"])
+    with forecast:
+        st.subheader("Next eligible play")
+        ui.show_prediction(tree["root"]["prediction"], compact=True)
     with st.expander("Update from the visible setup"):
         _observed_prediction(state)
     st.subheader("Opening-drive branches")
@@ -555,7 +559,7 @@ def _chains(records, origin):
 
 
 def live():
-    from playcall.simulation import GameState, list_forecasts, opening_tree, record_adaptive
+    from playcall.simulation import GameState, list_forecasts, opening_tree
 
     game = ui.context()["game"]
     rehearsal = datetime.now(UTC) < datetime.fromisoformat(game["kickoff_utc"])
@@ -608,14 +612,6 @@ def live():
                 file_name=f"{origin['id']}.json",
                 mime="application/json",
             )
-    _evaluation(events, None if rehearsal else origin)
-    if events:
-        st.download_button(
-            "Download play log",
-            json.dumps(events, indent=2),
-            file_name=f"{game_id}-play-log.json",
-            mime="application/json",
-        )
     state_record = events[-1] if events else (None if rehearsal else origin)
     state = GameState(**state_record["state"]) if state_record else GameState()
     model = ui.get_model()
@@ -626,46 +622,68 @@ def live():
     _state_line(state)
     if state.drive_ended:
         st.info(f"Drive ended · {state.end_reason}")
+        _show_play_log(events, origin, rehearsal, game_id)
         return
     tree = state_record["forecast"] if state_record else None
     pending = tree["root"]["prediction"] if tree else None
     if model is not None and (not pending or "setups" not in pending):
         tree = opening_tree(model, state, depth=3)
         pending = tree["root"]["prediction"]
+    with st.container(key="live-workspace"):
+        entry, field = st.columns([1, 1.7], gap="medium")
+    with entry:
+        if model is not None:
+            st.subheader("Record a play")
+            _record_play_form(model, state, game_id, state_record)
+    with field:
+        if tree:
+            st.subheader("Remaining drive script")
+            if model is None:
+                _drive_plan(tree)
+            else:
+                _rolling_drive(model, state, tree["depth"], pending)
     if pending:
+        st.subheader("Next eligible play")
         ui.show_prediction(pending)
-    if tree:
-        st.subheader("Remaining drive script")
-        if model is None:
-            _drive_plan(tree)
-        else:
-            _rolling_drive(model, state, tree["depth"], pending)
     with st.expander("Update from the visible setup"):
         _observed_prediction(state, [event["actual"]["call"] for event in events])
+    _show_play_log(events, origin, rehearsal, game_id)
     if model is None:
         st.info(
             "Train a model from the cached data to record a play and generate the next adaptive forecast."
         )
-        return
+
+
+def _show_play_log(events, origin, rehearsal, game_id):
+    _evaluation(events, None if rehearsal else origin)
+    if events:
+        st.download_button(
+            "Download play log",
+            json.dumps(events, indent=2),
+            file_name=f"{game_id}-play-log.json",
+            mime="application/json",
+        )
+
+
+def _record_play_form(model, state, game_id, state_record):
+    from playcall.simulation import record_adaptive
+
     with st.form("record-actual"):
-        cols = st.columns(3)
-        actual_call = cols[0].selectbox(
+        actual_call = st.selectbox(
             "Actual playcall",
             ["run", "pass", "punt", "field_goal"],
             format_func=lambda value: value.replace("_", " ").title(),
         )
-        yards = cols[1].number_input("Yards gained", -99, 99, 0)
+        cols = st.columns(2)
+        yards = cols[0].number_input("Yards gained", -99, 99, 0)
         available = min(120, state.game_seconds_remaining)
-        elapsed = cols[2].number_input("Seconds elapsed", 0, available, min(30, available))
-        result = st.radio(
-            "Play result", ["Play continues", "Turnover", "Touchdown"], horizontal=True
-        )
-        st.caption("Optional · Enter the official next spot if a penalty or ruling changed it.")
-        cols = st.columns(3)
+        elapsed = cols[1].number_input("Seconds elapsed", 0, available, min(30, available))
+        result = st.radio("Play result", ["Play continues", "Turnover", "Touchdown"])
+        st.caption("Enter the official next spot if a penalty or ruling changed it. Optional.")
         official = (
-            cols[0].number_input("Official next down", 1, 4, value=None),
-            cols[1].number_input("Official yards to gain", 1, 99, value=None),
-            cols[2].number_input("Official yards to goal", 1, 99, value=None),
+            st.number_input("Official next down", 1, 4, value=None),
+            st.number_input("Official yards to gain", 1, 99, value=None),
+            st.number_input("Official yards to goal", 1, 99, value=None),
         )
         submitted = st.form_submit_button("Record play and update", type="primary")
     if submitted:

@@ -43,7 +43,13 @@ def test_week_12_team_depth_and_practice_are_cutoff_gated(tmp_path):
         store,
         "rosters_2026",
         [
-            {"team": "ATL", "week": 12, "full_name": "Kyle Pitts", "jersey_number": 8},
+            {
+                "team": "ATL",
+                "week": 12,
+                "full_name": "Kyle Pitts",
+                "jersey_number": 8,
+                "headshot_url": "https://static.www.nfl.com/image/kyle-pitts.png",
+            },
             {"team": "ATL", "week": 12, "full_name": "Jahan Dotson", "jersey_number": 4},
         ],
     )
@@ -65,6 +71,8 @@ def test_week_12_team_depth_and_practice_are_cutoff_gated(tmp_path):
     assert evidence.injury_source == WEEK_12_PRACTICE_URL
     assert len({row["name"] for row in eleven.values()}) == 11
     assert eleven["TE1"]["number"] == 8
+    assert eleven["TE1"]["headshot_url"] == "https://static.www.nfl.com/image/kyle-pitts.png"
+    assert twenty_two["TE2"]["headshot_url"] is None
     assert eleven["WR3"]["number"] == 4
     assert "Did not practice Nov 25" in eleven["WR3"]["status"]
     assert "Game status unknown" in eleven["WR3"]["status"]

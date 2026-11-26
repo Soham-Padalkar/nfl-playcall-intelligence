@@ -19,6 +19,10 @@ Version 0.1.0 delivers the nine-page Streamlit application, local NFL data cache
 
 The simulator projects one result at a time and uses the resulting spot, down, distance, and recent calls for the next forecast. The default takes the median non-turnover gain for the leading call. Users can sample a new drive or substitute a result mid-script. All 40 tests passed locally. The browser showed 2nd & 7 after the default three-yard opening run and 1st & 10 at the Atlanta 40 after a 15-yard override. The November 24 team depth chart supplies projected identities. Actual game-day participation and ball trajectories remain unverified.
 
+## Dashboard redesign
+
+The dashboard uses the Hallmark Rim design across nine pages. Chromium verified forecast count-up and reduced motion, field playback and navigation, rendered roster headshots, and the unavailable-photo fallback. The Hallmark comparison flagged generated field IDs and source links that changed with the local data refresh. All 36 tests outside the optional PyTorch test file passed. Windows Application Control blocked a PyTorch DLL during full-suite collection.
+
 ## Routing verification
 
 Codex CLI 0.167.1 had multi-agent support enabled. Session records verified Astra Medium for architecture and Sol Medium for implementation. Terra Medium inspected the overview screenshot. A GPT-5.6 Luna Low CLI session reviewed supplied source and test text after its separate shell launcher could not inspect the repository. The runtime logged both its model and reasoning setting. Deterministic local checks and GitHub Actions supply the test results. Seven role configurations are included for future work.

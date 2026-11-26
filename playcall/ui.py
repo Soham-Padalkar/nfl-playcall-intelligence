@@ -15,37 +15,19 @@ DATA = ROOT / "data"
 MODEL = ROOT / "models" / "playcall.joblib"
 REPORT = ROOT / "models" / "backtest.json"
 CONTEXT = Path(__file__).with_name("context.json")
-RUN = "#84eac6"
-PASS = "#89afff"
-TEXT = "#e8eef7"
-GRAY = "#93a5bd"
+RUN = "#ff9a62"
+PASS = "#9cc9ef"
+TEXT = "#f2eee6"
+GRAY = "#b9b1a4"
+PAPER = "#151412"
+SURFACE = "#1c1b18"
+RULE = "#464039"
 
 
 def style():
-    st.markdown(
-        """
-    <style>
-    .block-container {max-width: 1360px; padding-top: 3.2rem; padding-bottom: 3rem;}
-    [data-testid="stSidebarContent"] {border-right: 1px solid #27374c;}
-    [data-testid="stSidebar"] [role="radiogroup"] {gap: 0.4rem;}
-    [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {color: #b8c8dd;}
-    [data-testid="stMetric"] {
-      background: #141e2e; border: 1px solid #2a3a50; border-radius: 12px;
-      padding: 1rem 1.05rem;
-    }
-    h1 {letter-spacing: -0.035em !important;}
-    h2, h3 {letter-spacing: -0.02em !important;}
-    .matchup-banner {
-      background: linear-gradient(125deg,#2a1727 0%,#152132 45%,#251e42 100%);
-      border: 1px solid #34465f; border-radius: 16px; padding: 1.5rem 1.65rem;
-    }
-    .matchup-banner small {color:#bfcde0; font-weight:600; letter-spacing:.09em;}
-    .matchup-banner strong {display:block; font-size:clamp(1.4rem,4vw,2.7rem);
-      letter-spacing:-.035em; margin:.16rem 0 .3rem;}
-    .matchup-banner span {color:#d5ddec;}
-    </style>
-    """,
-        unsafe_allow_html=True,
+    st.html(
+        '<span class="dashboard-theme" hidden></span>'
+        '<style>@import url("./app/static/dashboard.css");</style>'
     )
 
 
@@ -128,14 +110,14 @@ def figure(fig, height=360):
     fig.update_layout(
         template="plotly_dark",
         height=height,
-        paper_bgcolor="#0c121d",
-        plot_bgcolor="#101927",
-        font=dict(color=TEXT, family="Arial"),
+        paper_bgcolor=PAPER,
+        plot_bgcolor=SURFACE,
+        font=dict(color=TEXT, family="system-ui, sans-serif"),
         margin=dict(l=16, r=16, b=20, t=40),
         legend=dict(orientation="h", y=1.10),
     )
-    fig.update_xaxes(gridcolor="#26354a")
-    fig.update_yaxes(gridcolor="#26354a")
+    fig.update_xaxes(gridcolor=RULE)
+    fig.update_yaxes(gridcolor=RULE)
     st.plotly_chart(fig, width="stretch", config={"displaylogo": False})
 
 
@@ -165,10 +147,17 @@ def reliability(rows, name="Model"):
     figure(fig)
 
 
-def show_prediction(prediction):
+def show_prediction(prediction, *, compact=False):
     cols = st.columns(2)
-    cols[0].metric("Run probability", f"{prediction['p_run']:.1%}")
-    cols[1].metric("Pass probability", f"{prediction['p_pass']:.1%}")
+    for column, call in zip(cols, ("run", "pass"), strict=True):
+        value = f"{prediction[f'p_{call}']:.1%}"
+        tenths = int(value.replace(".", "").removesuffix("%"))
+        column.metric(f"{call.title()} probability", value)
+        column.html(
+            f'<span class="forecast-count-target" data-forecast="{tenths}" hidden></span>'
+            f'<style>[data-testid="stColumn"]:has(> div > div .forecast-count-target[data-forecast="{tenths}"]) '
+            f"{{ --percent-target: {tenths}; }}</style>"
+        )
     if prediction.get("selected_model"):
         st.caption(f"Selected model · {prediction['selected_model']}")
     setups = prediction.get("setups", {})
@@ -180,7 +169,7 @@ def show_prediction(prediction):
         ]
         _, call, best = max(options, key=lambda item: item[0])
         st.markdown(f"**Projected setup · {call.title()}**")
-        setup_cols = st.columns(3)
+        setup_cols = [st.container() for _ in range(3)] if compact else st.columns(3)
         for column, label, field in zip(
             setup_cols,
             ("Personnel", "Formation", "Play concept family"),

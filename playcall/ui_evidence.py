@@ -81,11 +81,12 @@ def overview():
     kickoff = datetime.fromisoformat(game["kickoff_utc"]).astimezone(ZoneInfo("America/Chicago"))
     schedule = ui.target_schedule(game["game_id"])
     week = int(schedule.get("week", game["game_id"].split("_")[1]))
-    event = f"{kickoff:%A, %B %d, %Y · %I:%M %p %Z} · {game['stadium']}"
-    st.markdown(
-        f'<div class="matchup-banner"><small>WEEK {week} · NFL REGULAR SEASON</small>'
-        f"<strong>Atlanta Falcons at Minnesota Vikings</strong><span>{escape(event)}</span></div>",
-        unsafe_allow_html=True,
+    st.html(
+        '<div class="matchup-banner">'
+        '<div class="matchup-title">Atlanta Falcons<br>at Minnesota Vikings</div>'
+        f'<div class="matchup-details"><p>NFL regular season, week {week}</p>'
+        f"<p>{kickoff:%A, %B %d, %Y}<br>{kickoff:%I:%M %p %Z}<br>"
+        f"{escape(game['stadium'])}</p></div></div>"
     )
     manifest = ui.get_manifest()
     model = ui.get_model()
