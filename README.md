@@ -80,6 +80,8 @@ Open **Opening-Drive Predictor** to watch Atlanta’s projected opening script. 
 
 Select **Open live play log**. Record the actual call, yards, seconds used and result after each Atlanta snap. The dashboard computes the new down and distance and refreshes the next play and remaining drive scenario. When a penalty or ruling changes the spot, enter all three official next-state fields. Before kickoff, entries go to the rehearsal log.
 
+Select **Open game tracker** to follow the ESPN feed. The tracker refreshes every 30 seconds while its tab is open and shows the score, clock, possession, field position and actual plays as ESPN publishes them. The next Atlanta call and representative gain use the latest available pre-snap state. Recent actual plays appear alongside their live-captured or replayed forecasts. Live captures are held for the browser session. The feed does not write to the manual or frozen logs. Predictions after the opening drive are outside the model’s evaluated scope.
+
 Personnel, formation and concept are ranked as combinations drawn from the same charted snap. Concept families include screens, play action, RPOs, charted target routes and broad run locations. The labels do not resolve the full playbook call. [FTN charting](https://nflreadr.nflverse.com/articles/dictionary_ftn_charting.html) · [Participation fields](https://nflreadr.nflverse.com/articles/dictionary_participation.html)
 
 ### Update a prediction from the visible setup

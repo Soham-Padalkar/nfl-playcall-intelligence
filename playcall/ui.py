@@ -15,19 +15,31 @@ DATA = ROOT / "data"
 MODEL = ROOT / "models" / "playcall.joblib"
 REPORT = ROOT / "models" / "backtest.json"
 CONTEXT = Path(__file__).with_name("context.json")
-RUN = "#ff9a62"
-PASS = "#9cc9ef"
-TEXT = "#f2eee6"
-GRAY = "#b9b1a4"
-PAPER = "#151412"
-SURFACE = "#1c1b18"
-RULE = "#464039"
+RUN = "#c8f573"
+PASS = "#a5cbe8"
+TEXT = "#eef3f6"
+GRAY = "#b2c0cb"
+PAPER = "#101721"
+SURFACE = "#17212d"
+RULE = "#425360"
 
 
 def style():
     st.html(
         '<span class="dashboard-theme" hidden></span>'
         '<style>@import url("./app/static/dashboard.css");</style>'
+    )
+
+
+def matchup_masthead():
+    st.html(
+        '<header class="matchup-mast" aria-label="Atlanta Falcons at Minnesota Vikings">'
+        '<div class="mast-team">'
+        '<img src="https://a.espncdn.com/i/teamlogos/nfl/500-dark/atl.png" alt="">'
+        "<div><span>Atlanta</span><strong>Falcons</strong></div></div>"
+        '<div class="mast-venue"><span>Week 12</span><span>U.S. Bank Stadium</span></div>'
+        '<div class="mast-team mast-home"><div><span>Minnesota</span><strong>Vikings</strong></div>'
+        '<img src="https://a.espncdn.com/i/teamlogos/nfl/500-dark/min.png" alt=""></div></header>'
     )
 
 
@@ -112,7 +124,7 @@ def figure(fig, height=360):
         height=height,
         paper_bgcolor=PAPER,
         plot_bgcolor=SURFACE,
-        font=dict(color=TEXT, family="system-ui, sans-serif"),
+        font=dict(color=TEXT, family="Geologica, system-ui, sans-serif"),
         margin=dict(l=16, r=16, b=20, t=40),
         legend=dict(orientation="h", y=1.10),
     )
@@ -147,7 +159,7 @@ def reliability(rows, name="Model"):
     figure(fig)
 
 
-def show_prediction(prediction, *, compact=False):
+def show_prediction(prediction, *, compact=False, details=True):
     cols = st.columns(2)
     for column, call in zip(cols, ("run", "pass"), strict=True):
         value = f"{prediction[f'p_{call}']:.1%}"
@@ -165,6 +177,8 @@ def show_prediction(prediction, *, compact=False):
     )
     if prediction.get("selected_model"):
         st.caption(f"Selected model · {prediction['selected_model']}")
+    if not details:
+        return
     setups = prediction.get("setups", {})
     if setups:
         options = [

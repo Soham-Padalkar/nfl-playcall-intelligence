@@ -1,10 +1,10 @@
-"""Self-contained broadcast-style schematic for a simulated opening drive."""
+"""Interactive field schematic for a simulated opening drive."""
 
 import json
 
 
 def simulator_html(plays: list[dict]) -> str:
-    """Render offensive personnel and illustrative motion without external assets."""
+    """Render offensive personnel and illustrative motion for the projected calls."""
     payload = json.dumps(plays, ensure_ascii=True, allow_nan=False).replace("<", "\\u003c")
     return _HEAD + payload + _BODY
 
@@ -15,40 +15,36 @@ _HEAD = """<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Opening-drive field simulator</title>
 <style>
-/* Hallmark · shape: app screen · theme: Rim · signature: animated scrimmage */
+/* Vantage · animated scrimmage */
 :root {
   color-scheme: dark;
-  --font-body: "Barlow", system-ui, sans-serif;
-  --font-display: "Barlow Condensed", "Barlow", system-ui, sans-serif;
-  --font-measure: "Geist Mono", Consolas, monospace;
-  --color-ink: #f2eee6;
-  --color-muted: #b9b1a4;
-  --color-panel: #1c1b18;
-  --color-inset: #151412;
-  --color-rule: #514a41;
-  --color-accent: #ff9a62;
-  --color-accent-ink: #1b110b;
-  --color-focus: #ffc29d;
-  --color-turf: #243b32;
-  --color-turf-alt: #294337;
-  --color-endzone: #162b25;
-  --color-hash: #a7c3ae91;
-  --color-scrimmage: #9cc9ef;
-  --color-to-gain: #ffc47d;
-  --color-player: #742c29;
-  --color-ball: #8b4f31;
+  --font-body: "Geologica", system-ui, sans-serif;
+  --font-measure: Consolas, monospace;
+  --color-ink: #eef3f6;
+  --color-muted: #a7b6c6;
+  --color-panel: #17212d;
+  --color-inset: #101721;
+  --color-rule: #38495c;
+  --color-accent: #c8f573;
+  --color-accent-ink: #18250b;
+  --color-focus: #c8f573;
+  --color-turf: #101925;
+  --color-turf-alt: #172434;
+  --color-endzone: #0b121d;
+  --color-hash: #829aaf66;
+  --color-scrimmage: #75bdf1;
+  --color-to-gain: #e6b774;
+  --color-route: #c8f573;
+  --color-player: #304963;
+  --color-ball: #c88d60;
   font-family: var(--font-body);
   color: var(--color-ink);
   background: transparent;
   font-variant-numeric: tabular-nums;
 }
 @font-face {
-  font-family: "Barlow"; font-weight: 400 500; font-display: swap;
-  src: url("./app/static/fonts/barlow.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Barlow Condensed"; font-weight: 600; font-display: swap;
-  src: url("./app/static/fonts/barlow-condensed-semibold.woff2") format("woff2");
+  font-family: "Geologica"; font-weight: 100 900; font-display: swap;
+  src: url("./app/static/fonts/geologica.woff2") format("woff2");
 }
 * { box-sizing: border-box }
 html, body { overflow-x: clip }
@@ -59,9 +55,9 @@ button:disabled { opacity: .55; cursor: not-allowed }
 .shell { background: var(--color-panel); border: 1px solid var(--color-rule) }
 .scoreboard {
   display: flex; align-items: center; flex-wrap: wrap; gap: 5px 16px;
-  padding: 13px 15px 4px;
+  padding: 14px 15px 6px;
 }
-#down { font-family: var(--font-display); font-size: 1.7rem; color: var(--color-accent); font-weight: 600 }
+#down { font-size: 1.45rem; color: var(--color-accent); font-weight: 650 }
 #spot, #snap { font-size: .875rem; color: var(--color-muted) }
 #snap { margin-left: auto }
 .field {
@@ -71,10 +67,15 @@ button:disabled { opacity: .55; cursor: not-allowed }
 }
 .field canvas, .markers, .ball-layer { position: absolute; inset: 0; width: 100%; height: 100% }
 .ball-layer { pointer-events: none }
+#phase {
+  position: absolute; top: 9px; left: 9px; pointer-events: none;
+  padding: 5px 8px; border: 1px solid var(--color-rule); border-radius: 5px;
+  background: var(--color-inset); color: var(--color-ink); font-size: .72rem;
+}
 .player, .ball { position: absolute; transform: translate(-50%, -50%) }
 .player {
   display: grid; place-items: center; align-content: center; padding: 0;
-  width: 38px; height: 38px; border: 1px solid var(--color-ink);
+  width: 38px; height: 38px; border: 1px solid var(--color-muted); border-radius: 50%;
   background: var(--color-player); color: var(--color-ink);
   font-family: var(--font-measure); font-size: .89rem; font-weight: 700; line-height: 1;
 }
@@ -90,6 +91,7 @@ button:disabled { opacity: .55; cursor: not-allowed }
 .controls { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 15px }
 .controls button {
   border: 1px solid var(--color-rule); padding: 6px 10px; min-height: 44px;
+  border-radius: 6px;
   color: var(--color-ink); background: var(--color-inset); font-size: .875rem; font-weight: 500;
 }
 .controls button.primary {
@@ -105,6 +107,7 @@ button:disabled { opacity: .55; cursor: not-allowed }
 .legend i { display: inline-block; width: 12px; height: 3px; vertical-align: middle; margin-right: 5px }
 .scrimmage { background: var(--color-scrimmage) }
 .first-down { background: var(--color-to-gain) }
+.route { border-top: 2px dashed var(--color-route) }
 .play-info { margin: 0 0 12px; font-size: .875rem; min-height: 1.3em; color: var(--color-ink) }
 .snap-result {
   margin: 0; padding: 7px 15px; font-size: .875rem;
@@ -153,10 +156,12 @@ button:disabled { opacity: .55; cursor: not-allowed }
       <canvas id="surface" aria-hidden="true"></canvas>
       <div class="markers" id="markers"></div>
       <div class="ball-layer" aria-hidden="true"><span class="ball" id="ball" hidden></span></div>
+      <span id="phase"></span>
     </div>
     <p class="legend">
       <span><i class="scrimmage"></i>Line of scrimmage</span>
       <span><i class="first-down"></i>Line to gain</span>
+      <span id="trace-legend"><i class="route"></i>Illustrated path</span>
       <span>Offense moves up</span>
     </p>
   </div>
@@ -245,6 +250,18 @@ function pitch() {
   ctx.fillStyle = color("ink");
   if (top >= 104) ctx.fillText("MINNESOTA", width / 2, y(105) + 5);
   if (snap.bottom <= -4) ctx.fillText("ATLANTA", width / 2, y(-5) + 5);
+
+  if (motion?.trace) {
+    const [first, ...rest] = motion.trace;
+    ctx.beginPath();
+    ctx.strokeStyle = color("route");
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 6]);
+    ctx.moveTo(first.x * width, y(first.y));
+    for (const point of rest) ctx.lineTo(point.x * width, y(point.y));
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
 }
 
 function alignPlayers(players, formation) {
@@ -318,10 +335,11 @@ function showPlayer(item) {
 
 function resetMarkers() {
   snap.bottom = snap.initialBottom;
+  ui.phase.textContent = "Pre-snap";
   pitch();
   for (const item of snap.alignment) place(item.button, item.x, snap.start - item.depth);
   ui.ball.hidden = false;
-  place(ui.ball, .5, snap.start + 2.5);
+  place(ui.ball, .5, snap.start + 2.4);
 }
 
 function loadPlay(newIndex) {
@@ -337,6 +355,8 @@ function loadPlay(newIndex) {
   const alignment = alignPlayers(play.players || [], play.formation || "");
   snap = { play, start, lineToGain, finish, initialBottom,
     bottom: initialBottom, span, hasGain, alignment };
+  motion = hasGain ? prepareMotion() : null;
+  ui["trace-legend"].hidden = !motion?.trace;
   ui.down.textContent = (ordinal[play.down] || "Down") + " & " +
     ((Number(play.distance) || 0) >= 100 - start ? "Goal" : play.distance);
   ui.spot.textContent = start === 50 ? "Midfield" :
@@ -385,71 +405,206 @@ function loadPlay(newIndex) {
   resetMarkers();
 }
 
+const waypoint = (at, x, y) => ({ at, x: clamp(x, .035, .965), y: clamp(y, -12, 108) });
+const initialPosition = item => waypoint(0, item?.x ?? .5, snap.start - (item?.depth ?? 6));
+const snapped = .11;
+
+function positionAt(path, time) {
+  const index = path.findIndex(point => time < point.at);
+  if (index < 0) return path.at(-1);
+  if (index === 0) return path[0];
+  const from = path[index - 1];
+  const to = path[index];
+  const progress = (time - from.at) / (to.at - from.at);
+  return { x: lerp(from.x, to.x, progress), y: lerp(from.y, to.y, progress) };
+}
+
+function prepareRun(concept, direction, qb, back) {
+  const { start, finish } = snap;
+  const option = /\brpo\b/.test(concept);
+  const outside = /\b(end|stretch|outside|toss|sweep)\b/.test(concept);
+  const offTackle = /\btackle\b/.test(concept);
+  const handoff = option ? .39 : .27;
+  const runner = back || qb;
+  const origin = initialPosition(runner);
+  const mesh = waypoint(handoff, .5 + direction * .08, start - 5.2);
+  const lane = .5 + direction * (outside ? .39 : offTackle ? .24 : .125);
+  const cutY = Math.max(mesh.y, Math.min(start + (outside ? -2 : 0), finish));
+  const trace = [
+    origin, mesh,
+    waypoint(.56, outside ? lane : lerp(mesh.x, lane, .75), cutY),
+    waypoint(.78, lane, lerp(cutY, finish, .44)),
+    waypoint(1, lane, finish),
+  ];
+  const quarterback = initialPosition(qb);
+  const pivot = waypoint(.28, .5 - direction * .025, quarterback.y);
+  const qbPath = [quarterback, { ...quarterback, at: snapped }, ...(option ? [pivot] : []), mesh,
+    waypoint(.68, .5 - direction * .18, start - 5.9)];
+  const paths = new Map([[qb, qbPath], [runner, trace]]);
+  const ball = [waypoint(0, .5, start + 1.2), { ...quarterback, at: snapped },
+    ...(option ? [pivot] : []), ...trace.slice(1)];
+  const phases = [[0, "Snap"], [snapped, option ? "Option mesh" : "Exchange"],
+    [handoff, outside ? "To the edge" : offTackle ? "Off tackle" : "Inside lane"],
+    [1, "Play ends"]];
+  return { paths, trace, ball, phases, duration: option ? 2400 : 2000, lineAction: "run", direction };
+}
+
+function routeFor(concept) {
+  if (/screen|swing|bubble/.test(concept)) return ["screen", 2];
+  if (/slant|rpo/.test(concept)) return ["slant", 6];
+  if (/hitch|curl|comeback/.test(concept)) return ["hitch", 7];
+  if (/\bdig\b|\bin target/.test(concept)) return ["dig", 12];
+  if (/cross|drag|middle/.test(concept)) return ["cross", 10];
+  if (/\bout target|flat|short pass (left|right)/.test(concept)) return ["out", 6];
+  if (/post|angle/.test(concept)) return ["post", 16];
+  if (/corner|flag/.test(concept)) return ["corner", 15];
+  if (/\bgo\b|fly|fade|deep|seam|wheel|vertical/.test(concept)) return ["vertical", 19];
+  if (/play.action/.test(concept)) return ["cross", 12];
+  return ["stem", 8];
+}
+
+function receiverRoute(receiver, route, depth, arrival, hasCatch) {
+  const { start, finish } = snap;
+  const origin = initialPosition(receiver);
+  const inward = origin.x < .5 ? 1 : -1;
+  const yard = hasCatch
+    ? route === "screen" ? Math.max(-4, Math.min(finish - start, -2)) : Math.min(finish - start, depth)
+    : route === "screen" ? -2 : depth;
+  const targetY = clamp(start + yard, -2, 101);
+  const stem = fraction => lerp(start, targetY, fraction);
+  let breakPoint;
+  let targetX = origin.x;
+  switch (route) {
+    case "screen":
+      breakPoint = waypoint(arrival * .52, lerp(origin.x, .5, .11), start - 6);
+      targetX -= inward * .23;
+      break;
+    case "slant":
+      breakPoint = waypoint(arrival * .47, origin.x + inward * .04, stem(.25));
+      targetX += inward * .25;
+      break;
+    case "hitch":
+      breakPoint = waypoint(arrival * .73, origin.x + inward * .035, targetY + 3);
+      targetX += inward * .065;
+      break;
+    case "cross":
+      breakPoint = waypoint(arrival * .46, origin.x + inward * .08, stem(.42));
+      targetX = .5 + inward * .21;
+      break;
+    case "dig":
+      breakPoint = waypoint(arrival * .63, origin.x + inward * .045, targetY);
+      targetX += inward * .37;
+      break;
+    case "out":
+      breakPoint = waypoint(arrival * .53, origin.x + inward * .1, stem(.86));
+      targetX -= inward * .028;
+      break;
+    case "post":
+    case "corner":
+      breakPoint = waypoint(arrival * .61, origin.x + inward * .075, stem(.58));
+      targetX += inward * (route === "post" ? .29 : -.16);
+      break;
+    default:
+      breakPoint = waypoint(arrival * .52, origin.x + inward * .022, stem(.48));
+      targetX += inward * .045;
+  }
+  const target = waypoint(arrival, targetX, targetY);
+  const path = [origin, { ...origin, at: .035 }, breakPoint, target];
+  if (hasCatch) path.push(waypoint(1, target.x + inward * Math.min(.07, (finish - target.y) / 110), finish));
+  return { path, target };
+}
+
+function preparePass(concept, direction, qb, back, receiver) {
+  const { start, finish } = snap;
+  const fake = /play.action/.test(concept);
+  const option = /\brpo\b/.test(concept);
+  const [route, depth] = routeFor(concept);
+  const screen = route === "screen";
+  const throwBall = Boolean(receiver) && (snap.play.gain >= 0 || screen);
+  const hasCatch = snap.play.gain !== 0;
+  const release = fake ? .59 : option ? .49 : screen ? .43 : .48;
+  const arrival = release + (route === "vertical" || route === "post" || route === "corner" ? .24 : .19);
+  const quarterback = initialPosition(qb);
+  const mesh = waypoint(fake ? .32 : .29, .5 + direction * .10, start - 5.1);
+  const set = waypoint(release, .5 - direction * (fake ? .16 : screen ? .025 : .05),
+    quarterback.y - (fake ? 2.6 : screen ? 2.1 : 1.4));
+  const qbPath = [quarterback, { ...quarterback, at: snapped }, ...(fake || option ? [mesh] : []), set];
+  const paths = new Map([[qb, qbPath]]);
+  const ball = [waypoint(0, .5, start + 1.2), ...qbPath.slice(1)];
+  const phases = [[0, "Snap"], [snapped, fake ? "Run fake" : option ? "Option mesh" : "Dropback"]];
+  let trace = null;
+  if (back && back !== receiver && (fake || option)) {
+    paths.set(back, [initialPosition(back), mesh,
+      waypoint(.74, .5 + direction * .25, start + 3)]);
+  }
+  if (throwBall) {
+    const { path, target } = receiverRoute(receiver, route, depth, arrival, hasCatch);
+    paths.set(receiver, path);
+    trace = path;
+    ball.push(target, ...path.slice(4));
+    phases.push([release, "Pass in flight"]);
+    if (hasCatch && finish !== target.y) phases.push([arrival, "After the catch"]);
+  } else {
+    const end = waypoint(1, set.x, finish);
+    qbPath.push(end);
+    ball.push(end);
+  }
+  phases.push([1, !hasCatch && throwBall ? "Target shown" : "Play ends"]);
+  return {
+    paths, trace, ball, phases, duration: fake || option ? 2700 : screen ? 2200 : 2400,
+    hideBallAtEnd: throwBall && !hasCatch, lineAction: screen ? "screen" : "pass", direction,
+  };
+}
+
 function prepareMotion() {
   const concept = String(snap.play.concept || "").toLowerCase();
-  const pass = /^pass$/i.test(snap.play.call);
-  const direction = /\bleft\b/.test(concept) ? -1 : /\bright\b/.test(concept) ? 1 : 0;
   const qb = snap.alignment.find(item => item.slot === "QB");
-  const back = snap.alignment.find(item => /^(RB|FB)/.test(item.slot)) || qb;
+  const back = snap.alignment.find(item => /^(RB|FB)/.test(item.slot));
   const targets = snap.alignment.filter(item => /^(WR|TE|RB|FB|SK)/.test(item.slot));
-  let receiver = targets.find(item => item.slot === "WR1") || targets[0];
-  if (direction && targets.length) {
-    receiver = targets.reduce((chosen, item) => direction * (item.x - chosen.x) > 0 ? item : chosen);
+  const wide = targets.filter(item => /^(WR|TE|SK)/.test(item.slot));
+  const side = /\bleft\b/.test(concept) ? -1 : /\bright\b/.test(concept) ? 1 : 0;
+  const backSide = back && back.x < .5 ? -1 : 1;
+  if (!/^pass$/i.test(snap.play.call)) {
+    const direction = /\b(middle|center)\b/.test(concept) ? 0 : side || backSide;
+    return prepareRun(concept, direction, qb, back);
   }
-  if (/screen/.test(concept) && back && back !== qb) receiver = back;
-  const throwBall = pass && snap.play.gain >= 0;
-  const zeroGainPass = throwBall && snap.play.gain === 0;
-  const throwYards = /deep|go target|post target/.test(concept) ? 14 : /screen/.test(concept) ? -2 : 6;
-  const destination = zeroGainPass ? clamp(snap.start + throwYards, 0, 100) : snap.finish;
-  const actor = throwBall ? receiver : pass ? qb : back;
-  const x = pass
-    ? lerp(actor?.x ?? .5, .5, /cross|slant|in target|middle/.test(concept) ? .65 : .15)
-    : .5 + direction * (/end|stretch|outside|toss|sweep/.test(concept) ? .23 : .125);
-  return { pass, throwBall, actor, qb, x, destination, zeroGainPass };
+  const candidates = wide.length ? wide : targets;
+  const preferred = candidates.find(item => item.slot === "WR1") || candidates[0];
+  const sideline = candidates.reduce((chosen, item) => (
+    side * (item.x - chosen.x) > 0 ? item : chosen
+  ), preferred);
+  const receiver = /screen|swing/.test(concept) && back ? back : side ? sideline : preferred;
+  return preparePass(concept, side || backSide, qb, back, receiver);
 }
 
 function drawMotion(t) {
-  const { actor, qb, pass, throwBall, x, destination, zeroGainPass } = motion;
-  const progress = clamp((t - .26) / .74, 0, 1);
-  const development = clamp((t - .08) / .92, 0, 1);
-  const ballProgress = throwBall ? clamp((t - .31) / .69, 0, 1) : progress;
-  const qbStart = snap.start - (qb?.depth ?? 5);
-  const cameraPosition = lerp(qbStart, snap.finish, ballProgress);
-  const newBottom = clamp(cameraPosition - 16,
-    Math.max(-14, Math.min(snap.initialBottom, snap.finish - 8)),
-    Math.min(110 - snap.span, Math.max(snap.initialBottom, snap.finish - 21)));
-  if (newBottom !== snap.bottom && progress > 0) {
+  const { paths, ball, phases, hideBallAtEnd, lineAction, direction } = motion;
+  const ballPoint = positionAt(ball, t);
+  const camera = clamp(snap.initialBottom, ballPoint.y - (snap.span - 5), ballPoint.y - 4);
+  const newBottom = clamp(camera, -14, 110 - snap.span);
+  if (newBottom !== snap.bottom) {
     snap.bottom = newBottom;
     pitch();
   }
+  const development = clamp((t - snapped) / (1 - snapped), 0, 1);
   for (const item of snap.alignment) {
-    let targetX = item.x;
-    let targetY = snap.start - item.depth;
-    if (item === actor) {
-      const actorProgress = throwBall ? development : progress;
-      targetX = lerp(item.x, x, actorProgress);
-      targetY = lerp(targetY, destination, actorProgress);
+    const origin = initialPosition(item);
+    if (paths.has(item)) {
+      const point = positionAt(paths.get(item), t);
+      place(item.button, point.x, point.y);
     } else if (lineSlots.includes(item.slot)) {
-      targetY += development * (pass ? -.9 : 1.7);
-    } else if (/^(WR|TE)/.test(item.slot)) {
-      targetY += development * (pass ? 6 : 2);
+      const advance = lineAction === "run" ? 1.7 : lineAction === "screen" ? 2.6 : -.9;
+      const shift = lineAction === "pass" ? 0 : direction * .06;
+      place(item.button, origin.x + shift * development, origin.y + advance * development);
+    } else {
+      const release = lineAction === "run" ? 2 : 4 + 7 * origin.x;
+      place(item.button, origin.x, origin.y + release * development);
     }
-    place(item.button, targetX, targetY);
   }
-
-  if (t < .18) {
-    place(ui.ball, .5, lerp(snap.start + 2.5, qbStart, t / .18));
-    return;
-  }
-  if (throwBall) {
-    place(ui.ball, lerp(.5, x, ballProgress), lerp(qbStart, destination, ballProgress));
-    ui.ball.hidden = zeroGainPass && t === 1;
-    return;
-  }
-  const handoff = clamp((t - .18) / .08, 0, 1);
-  const carrierStart = lerp(qbStart, snap.start - (actor?.depth ?? 5), handoff);
-  place(ui.ball, lerp(lerp(.5, actor?.x ?? .5, handoff), x, progress),
-    lerp(carrierStart, snap.finish, progress));
+  place(ui.ball, ballPoint.x, ballPoint.y + 1.2);
+  ui.ball.hidden = Boolean(hideBallAtEnd && t === 1);
+  const phase = phases.findLast(([at]) => t >= at)[1];
+  if (ui.phase.textContent !== phase) ui.phase.textContent = phase;
 }
 
 function stopPlayback() {
@@ -478,14 +633,13 @@ function animate() {
   }
   cancelAnimationFrame(frame);
   resetMarkers();
-  motion = prepareMotion();
   if (reduceMotion.matches) {
     drawMotion(1);
     advanceDrive();
     return;
   }
   const startTime = performance.now();
-  const duration = motion.pass ? 1450 : 1100;
+  const { duration } = motion;
   const tick = now => {
     const t = clamp((now - startTime) / duration, 0, 1);
     drawMotion(t);

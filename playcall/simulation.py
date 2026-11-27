@@ -103,6 +103,18 @@ def _node(model, state, mass, detailed=False):
     return {"state": asdict(state), "prediction": prediction, "mass": mass, "children": []}
 
 
+def representative_outcome(outcomes):
+    """Use the weighted median gain of the non-turnover outcomes when available."""
+    usable = [item for item in outcomes if not item["turnover"]] or outcomes
+    half = sum(item["probability"] for item in usable) / 2
+    cumulative = 0.0
+    for outcome in sorted(usable, key=lambda item: item["yards"]):
+        cumulative += outcome["probability"]
+        if cumulative >= half:
+            return outcome
+    return None
+
+
 def project_script(model, state, depth, *, seed=None, overrides=None, prediction=None):
     """Reforecast after each result and continue past a first down at the horizon."""
     random = Random(seed) if seed is not None else None
@@ -125,13 +137,9 @@ def project_script(model, state, depth, *, seed=None, overrides=None, prediction
         else:
             # A median summarizes yardage across all comparable plays. The exact-gain
             # mode overrepresents zero-yard passes because other gains span many values.
-            ongoing = [item for item in outcomes if not item["turnover"]] or outcomes
-            half = sum(item["probability"] for item in ongoing) / 2
-            cumulative = 0.0
-            for outcome in sorted(ongoing, key=lambda item: item["yards"]):
-                cumulative += outcome["probability"]
-                if cumulative >= half:
-                    break
+            outcome = representative_outcome(outcomes)
+            if outcome is None:
+                break
         overridden = index in (overrides or {})
         if overridden:
             yards, turnover = overrides[index]

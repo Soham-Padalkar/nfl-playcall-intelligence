@@ -1,5 +1,31 @@
 [
  {
+  "signature": "reported state beside next-play forecast",
+  "footer": "none",
+  "entry": "game tracker",
+  "prompt": "Vantage, team logos, distinct play animation, live game and forecast comparison",
+  "waived": [],
+  "axes": "steel/geologica/lime",
+  "sections": [
+   "matchup masthead",
+   "actual score",
+   "field position",
+   "next-call text",
+   "paired play results"
+  ],
+  "fingerprint": "vantage-espn-game-tracker",
+  "hero": "app screen",
+  "photos": [],
+  "imagery": "team marks and measured field position",
+  "scope": "app",
+  "mode": "redesign",
+  "depth": "full",
+  "shape": "app screen",
+  "nav": "sidebar",
+  "theme": "Vantage",
+  "date": "2026-11-27"
+ },
+ {
   "nav": "sidebar",
   "waived": [],
   "depth": "restyle",

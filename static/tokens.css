@@ -1,20 +1,20 @@
 :root {
-  --color-paper: #151412;
-  --color-surface: #1c1b18;
-  --color-inset: #10100e;
-  --color-ink: #f2eee6;
-  --color-muted: #b9b1a4;
-  --color-rule: #464039;
-  --color-control: #82786b;
-  --color-accent: #ff9a62;
-  --color-accent-ink: #1b110b;
-  --color-accent-2: #9cc9ef;
-  --color-focus: #ffc29d;
-  --color-field: #243b32;
-  --color-field-stripe: #294337;
-  --font-body: "Barlow", system-ui, sans-serif;
-  --font-display: "Barlow Condensed", "Barlow", system-ui, sans-serif;
-  --font-measure: "Geist Mono", Consolas, monospace;
+  --color-paper: #101721;
+  --color-surface: #17212d;
+  --color-inset: #0c121b;
+  --color-ink: #eef3f6;
+  --color-muted: #b2c0cb;
+  --color-rule: #425360;
+  --color-control: #758b9e;
+  --color-accent: #c8f573;
+  --color-accent-ink: #172012;
+  --color-accent-2: #a5cbe8;
+  --color-focus: #c8f573;
+  --color-field: #192735;
+  --color-field-stripe: #21313f;
+  --font-body: "Geologica", system-ui, sans-serif;
+  --font-display: var(--font-body);
+  --font-measure: var(--font-body);
   --space-xs: 8px;
   --space-sm: 12px;
   --space-md: 16px;
@@ -23,5 +23,6 @@
   --space-page-top: 3.25rem;
   --space-page-base: 3rem;
   --space-page-gutter: clamp(1rem, 4vw, 3.5rem);
-  --radius-control: 0;
+  --radius-control: 4px;
+  --radius-button: 999px;
 }

@@ -1,11 +1,13 @@
 """Dashboard smoke tests using isolated local assets and forecast records."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from playcall import ui, ui_forecast
+from playcall import ui, ui_forecast, ui_gamecast
+from playcall.gamecast import GameSnapshot, Play, Situation
 from playcall.simulation import GameState, list_forecasts, project_script
 from playcall.ui_tools import _snap_alignment
 
@@ -58,6 +60,17 @@ def isolated_app(monkeypatch, tmp_path):
     monkeypatch.setattr(ui, "MODEL", tmp_path / "model.joblib")
     monkeypatch.setattr(ui, "REPORT", tmp_path / "backtest.json")
     monkeypatch.setattr(ui_forecast, "PREDICTIONS", tmp_path / "predictions")
+    monkeypatch.setattr(
+        ui_gamecast,
+        "_fetch",
+        lambda *args: GameSnapshot(
+            away="ATL",
+            home="MIN",
+            phase="pregame",
+            status="Scheduled",
+            fetched_at=datetime.now(UTC).isoformat(),
+        ),
+    )
     monkeypatch.setattr("playcall.gpu.telemetry", lambda: {"cuda_available": False})
     return AppTest.from_file(str(Path(ui.ROOT) / "app.py"), default_timeout=15).run()
 
@@ -190,6 +203,84 @@ def test_freeze_and_adaptive_entry(monkeypatch, tmp_path):
     assert (records[2]["state"]["down"], records[2]["state"]["distance"]) == (1, 10)
     assert records[2]["state"]["yardline_100"] == 55
     assert any("First down" in message.value for message in app.success)
+
+
+def test_tracker_pairs_a_captured_forecast_with_the_observed_play(monkeypatch):
+    before = Situation("ATL", 1, 10, 75, "ATL 25")
+    after = Situation("ATL", 2, 7, 72, "ATL 28")
+    snapshot = GameSnapshot(
+        event_id="test",
+        phase="live",
+        status="In progress",
+        period=1,
+        clock="14:59",
+        fetched_at=datetime.now(UTC).isoformat(),
+        away="ATL",
+        home="MIN",
+        away_score=0,
+        home_score=0,
+        possession="ATL",
+        down=1,
+        distance=10,
+        yardline_100=75,
+        spot="ATL 25",
+    )
+    monkeypatch.setattr(ui_gamecast, "_fetch", lambda *args: snapshot)
+    monkeypatch.setattr(ui, "get_model", TestForecastModel)
+    monkeypatch.setattr(ui, "scheduled_rest", lambda game_id: (14, 7))
+    monkeypatch.setattr(
+        ui,
+        "context",
+        lambda: {
+            "game": {
+                "game_id": "test",
+                "espn_event_id": "test",
+                "away": "ATL",
+                "home": "MIN",
+                "kickoff_utc": "2026-11-29T18:00:00+00:00",
+            }
+        },
+    )
+    app = AppTest.from_string("""
+from playcall import ui
+from playcall.ui_gamecast import game_tracker
+game_tracker(ui.context()["game"])
+""").run()
+    assert not app.exception
+    play = Play(
+        "1",
+        "drive",
+        "ATL",
+        1,
+        "14:59",
+        "Rush",
+        "run",
+        "Atlanta runs for three yards.",
+        3,
+        before,
+        after,
+        0,
+        0,
+        False,
+        False,
+        False,
+    )
+    snapshot = replace(
+        snapshot,
+        clock="14:31",
+        down=2,
+        distance=7,
+        yardline_100=72,
+        spot="ATL 28",
+        plays=(play,),
+        recent_calls=("run",),
+    )
+    app.run()
+    assert not app.exception
+    row = next(table.value.iloc[0] for table in app.dataframe if "Actual yards" in table.value)
+    assert row["Actual yards"] == 3
+    assert row["Model forecast"] == "Pass · 60.0% · +8 yd projected"
+    assert row["Forecast basis"] == "Captured live"
 
 
 def test_alignment_respects_manual_evidence():

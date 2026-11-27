@@ -1,14 +1,22 @@
 [theme]
 base = "dark"
-primaryColor = "#ff9a62"
-backgroundColor = "#151412"
-secondaryBackgroundColor = "#1c1b18"
-textColor = "#f2eee6"
-linkColor = "#9cc9ef"
-borderColor = "#464039"
-baseRadius = "none"
-buttonRadius = "none"
-font = "sans serif"
+primaryColor = "#c8f573"
+backgroundColor = "#101721"
+secondaryBackgroundColor = "#17212d"
+textColor = "#eef3f6"
+linkColor = "#a5cbe8"
+borderColor = "#425360"
+baseRadius = "0.25rem"
+buttonRadius = "full"
+font = "Geologica"
+headingFont = "Geologica"
+baseFontWeight = 350
+
+[[theme.fontFaces]]
+family = "Geologica"
+url = "app/static/fonts/geologica.woff2"
+weight = "200 700"
+style = "normal"
 
 [client]
 toolbarMode = "minimal"

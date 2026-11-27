@@ -1,24 +1,19 @@
-/* Hallmark · shape: app screen · genre: modern-minimal · theme: Rim · redesign: full
- * nav: sidebar · signature: live field and snap result · states: loading, empty, error, full
- * axes: dark/grotesk-sans/warm · posture: committed · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 · put the call and result above the field. */
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Vantage (by request)
+ * nav: sidebar · signature: observed game and projected snap · states: waiting, live, final, unavailable
+ * vantage: terrain/steel · posture: restrained · v2.0.0 */
+/* Hallmark · pre-emit critique: Place the analysis next to the observed field position. */
 @import url("./tokens.css");
 @font-face {
-  font-family: "Barlow"; font-weight: 400; font-display: swap;
-  src: url("./fonts/barlow.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Barlow"; font-weight: 600; font-display: swap;
-  src: url("./fonts/barlow-semibold.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Barlow Condensed"; font-weight: 600; font-display: swap;
-  src: url("./fonts/barlow-condensed-semibold.woff2") format("woff2");
+  font-family: "Geologica"; font-weight: 200 700; font-display: swap;
+  src: url("./fonts/geologica.woff2") format("woff2");
 }
 html, body { overflow-x: clip }
 [data-testid="stAppViewContainer"] { background: var(--color-paper); font-family: var(--font-body) }
 [data-testid="stAppViewContainer"] :is(button, label, input, textarea, [role="combobox"]) {
   font-family: var(--font-body);
+}
+[data-testid="stAppViewContainer"] :is(code, pre, [data-testid="stJson"] *) {
+  font-family: var(--font-body) !important;
 }
 [data-testid="stHeader"] { background: var(--color-paper) }
 [data-testid="stMainBlockContainer"] {
@@ -30,8 +25,9 @@ h1, h2, h3 {
   overflow-wrap: break-word;
   text-wrap: balance;
   font-family: var(--font-display);
-  font-weight: 600 !important;
-  letter-spacing: -.012em;
+  font-weight: 350 !important;
+  font-variation-settings: "SHRP" 100;
+  letter-spacing: -.038em;
 }
 h1 { font-size: 3.25rem !important; line-height: 1.02 !important }
 h2 { font-size: 2rem !important; line-height: 1.1 !important }
@@ -109,6 +105,7 @@ h3 { font-size: 1.55rem !important; line-height: 1.15 !important }
 button[data-testid^="stBaseButton"], [data-baseweb="input"], [data-baseweb="select"] > div {
   border-radius: var(--radius-control) !important;
 }
+button[data-testid^="stBaseButton"] { border-radius: var(--radius-button) !important }
 [data-baseweb="input"], [data-baseweb="select"] > div {
   border: 1px solid var(--color-control) !important;
 }
@@ -182,6 +179,57 @@ html { scrollbar-color: var(--color-control) var(--color-paper) }
 .field-position-labels {
   display: flex; justify-content: space-between; color: var(--color-muted); font-size: .875rem;
 }
+.matchup-mast {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center; gap: var(--space-md); padding: var(--space-md);
+  border-block: 1px solid var(--color-rule); background: var(--color-inset);
+}
+.mast-team { display: flex; align-items: center; gap: var(--space-sm); min-width: 0 }
+.mast-team img { width: 60px; height: 60px; object-fit: contain }
+.mast-team span, .mast-venue span { display: block; color: var(--color-muted); font-size: .8rem }
+.mast-team strong { font-size: 1.35rem; font-weight: 400 }
+.mast-home { justify-content: flex-end; text-align: right }
+.mast-venue { text-align: center }
+.game-score {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: center; text-align: center; padding: var(--space-md) var(--space-xs);
+  border-block: 1px solid var(--color-rule); background: var(--color-surface);
+}
+.game-score strong { display: block; font-size: 2rem; font-weight: 300; line-height: 1.1 }
+.game-score span { display: block; color: var(--color-muted); font-size: .8rem }
+.game-score .is-live { color: var(--color-accent) }
+.game-field {
+  padding: var(--space-sm); margin-block: var(--space-xs); background: var(--color-surface);
+  border: 1px solid var(--color-rule); border-radius: var(--radius-control);
+}
+.game-field > strong { font-size: 1rem; font-weight: 500 }
+.game-field .field-position-track {
+  height: 52px;
+  background:
+    repeating-linear-gradient(to right, var(--color-rule) 0 1px, transparent 1px 10%),
+    repeating-linear-gradient(to right, var(--color-field) 0 10%, var(--color-field-stripe) 10% 20%);
+}
+.game-field .feed-ball {
+  width: 11px; height: 11px; inset-block-start: 50%;
+  transform: translate(-50%, -50%); border-radius: 50%; background: var(--color-accent);
+  left: var(--ball-spot); z-index: 1;
+}
+.game-field .feed-target { left: var(--line-to-gain); background: var(--color-accent-2) }
+.gamecast-row { margin-block: var(--space-xs); padding-block: var(--space-sm); border-top: 1px solid var(--color-rule) }
+.gamecast-row p { margin: 0 }
+.gamecast-row span { color: var(--color-muted); font-size: .8rem }
+.next-call {
+  border-inline-start: 2px solid var(--color-accent);
+  padding: var(--space-sm) var(--space-md); background: var(--color-surface);
+}
+.next-call strong { display: block; font-size: 1.35rem; font-weight: 400 }
+@keyframes feed-arrive {
+  from { opacity: .45; transform: translateY(4px) }
+  to { opacity: 1; transform: translateY(0) }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .matchup-mast, .gamecast-row:first-child { animation: feed-arrive 260ms ease-out both }
+}
 .st-key-predictor-workspace > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"],
 .st-key-live-workspace > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] {
   gap: var(--space-lg);
@@ -200,6 +248,12 @@ html { scrollbar-color: var(--color-control) var(--color-paper) }
 @media (max-width: 640px) {
   h1, .matchup-title { font-size: 2.5rem !important }
   .matchup-banner { grid-template-columns: minmax(0, 1fr); gap: var(--space-sm) }
+  .matchup-mast { padding: var(--space-xs); gap: var(--space-xs) }
+  .mast-team { gap: var(--space-2xs, 4px) }
+  .mast-team img { width: 38px; height: 38px }
+  .mast-team strong { font-size: .9rem }
+  .mast-team span, .mast-venue span { font-size: .66rem }
+  .mast-venue span:last-child { display: none }
 }
 @media (prefers-reduced-motion: reduce) {
   [data-testid="stSidebar"] { transition: none }

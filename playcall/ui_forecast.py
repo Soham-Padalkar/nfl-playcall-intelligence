@@ -320,13 +320,21 @@ def _render_drive(plays, lineup_cutoff=None, resume_after=None):
 
 def _show_live_page():
     st.session_state["dashboard_page"] = "Live Prediction & Evaluation"
+    st.session_state["live_default_view"] = "Manual play log"
+
+
+def _show_game_tracker():
+    st.session_state["dashboard_page"] = "Live Prediction & Evaluation"
+    st.session_state["live_default_view"] = "Game tracker"
 
 
 def predictor():
     from playcall.simulation import freeze_forecast, opening_tree
 
     st.caption("Explore Atlanta’s opening drive or switch to the live play log.")
-    st.button("Open live play log", on_click=_show_live_page)
+    tracker, manual = st.columns(2)
+    tracker.button("Open game tracker", on_click=_show_game_tracker, type="primary")
+    manual.button("Open live play log", on_click=_show_live_page)
     with st.expander("Set starting down, distance and field position"):
         state, depth = _state_inputs()
     model = ui.require_model()
@@ -599,6 +607,26 @@ def _chains(records, origin):
 
 
 def live():
+    from playcall.ui_gamecast import game_tracker
+
+    default = st.session_state.pop("live_default_view", None)
+    if default is not None:
+        st.session_state["live_view"] = default
+    tracker, manual = st.tabs(
+        ["Game tracker", "Manual play log"],
+        key="live_view",
+        on_change="rerun",
+        bind="query-params",
+    )
+    if tracker.open:
+        with tracker:
+            game_tracker(ui.context()["game"])
+    if manual.open:
+        with manual:
+            _manual_live()
+
+
+def _manual_live():
     from playcall.simulation import GameState, list_forecasts, opening_tree
 
     game = ui.context()["game"]

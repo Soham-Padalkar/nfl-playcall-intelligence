@@ -23,6 +23,8 @@ The simulator projects one result at a time and uses the resulting spot, down, d
 
 ## Dashboard redesign
 
+The Vantage update adds an ESPN-fed game tracker, paired actual and projected results, team logos, Geologica typography, and concept-specific route and ball animations. As of November 27 the target game was scheduled. The adapter was verified with the target’s pregame feed, two completed 2026 games, and live-state fixtures. The 44-test suite outside the optional PyTorch tests passed. Live predictions are held for the browser session. Late-game predictions apply the opening-drive model outside its evaluated scope.
+
 Editing a simulated result now opens the recalculated continuation. The simulator offers an exact gain to the line to gain, and the live form clears official spot edits between recorded plays. Browser checks verified the simulated first-down shortcut and the non-PyTorch test suite passed all 36 tests. Hallmark’s latest browser sweep still flags Streamlit iframe focus, input borders and expander spacing.
 
 The dashboard uses the Hallmark Rim design across nine pages. Chromium verified forecast count-up and reduced motion, field playback and navigation, rendered roster headshots, and the unavailable-photo fallback. The Hallmark comparison flagged generated field IDs and source links that changed with the local data refresh. All 36 tests outside the optional PyTorch test file passed. Windows Application Control blocked a PyTorch DLL during full-suite collection.

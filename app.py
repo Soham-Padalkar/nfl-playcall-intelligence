@@ -33,5 +33,6 @@ with st.sidebar:
     st.divider()
     st.caption("Local data and forecasts")
 
+ui.matchup_masthead()
 st.title(page)
 PAGES[page]()
