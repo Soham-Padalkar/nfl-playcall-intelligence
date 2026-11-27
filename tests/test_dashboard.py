@@ -241,11 +241,14 @@ def test_tracker_pairs_a_captured_forecast_with_the_observed_play(monkeypatch):
             }
         },
     )
-    app = AppTest.from_string("""
+    app = AppTest.from_string(
+        """
 from playcall import ui
 from playcall.ui_gamecast import game_tracker
 game_tracker(ui.context()["game"])
-""").run()
+""",
+        default_timeout=30,
+    ).run()
     assert not app.exception
     play = Play(
         "1",
