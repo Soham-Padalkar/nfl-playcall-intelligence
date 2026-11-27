@@ -104,12 +104,12 @@ def _node(model, state, mass, detailed=False):
 
 
 def project_script(model, state, depth, *, seed=None, overrides=None, prediction=None):
-    """Reforecast after each result, optionally substituting (yards, turnover) by snap."""
+    """Reforecast after each result and continue past a first down at the horizon."""
     random = Random(seed) if seed is not None else None
     plays = []
-    for index in range(depth):
-        if state.drive_ended or not state.game_seconds_remaining:
-            break
+    limit = depth
+    while len(plays) < limit and not state.drive_ended and state.game_seconds_remaining:
+        index = len(plays)
         node = (
             _node(model, state, 1.0)
             if index or prediction is None
@@ -157,6 +157,13 @@ def project_script(model, state, depth, *, seed=None, overrides=None, prediction
                 },
             )
         )
+        if not state.drive_ended and state.down == 1:
+            if overridden:
+                limit = max(limit, len(plays) + depth)
+            elif len(plays) == limit:
+                # Open a full window at the initial cutoff. If it ends in another
+                # conversion, show its next snap without projecting the whole drive.
+                limit += depth if limit == depth else 1
     return plays
 
 

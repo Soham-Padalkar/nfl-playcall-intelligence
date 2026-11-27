@@ -36,7 +36,7 @@ def _state_inputs(include_depth=True):
         away_rest, home_rest = ui.scheduled_rest(game_id)
         offense_rest = cols[0].number_input("Atlanta days of rest", 0, 24, value=away_rest)
         defense_rest = cols[1].number_input("Minnesota days of rest", 0, 24, value=home_rest)
-        depth = cols[2].slider("Plays to forecast", 1, 6, 4) if include_depth else 3
+        depth = cols[2].slider("Initial plays to forecast", 1, 6, 4) if include_depth else 3
     state = GameState(
         down=down,
         distance=min(distance, position),

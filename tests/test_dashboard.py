@@ -96,7 +96,9 @@ def test_freeze_and_adaptive_entry(monkeypatch, tmp_path):
     opener = scripts[-1][0]
     assert (opener["down"], opener["distance"], opener["yards_to_goal"]) == (1, 10, 75)
     assert len(opener["players"]) == 11
-    assert len(scripts[-1]) == 4
+    assert scripts[-1][3]["first_down"]
+    assert scripts[-1][4]["down"] == 1
+    assert scripts[-1][4]["yards_to_goal"] == 43
     assert (opener["gain"], opener["next_down"], opener["next_distance"]) == (8, 2, 2)
     next(
         field for field in app.number_input if field.label == "Yards gained on this snap"
@@ -112,6 +114,16 @@ def test_freeze_and_adaptive_entry(monkeypatch, tmp_path):
         button for button in app.button if button.label == "Gain the first down (10 yd)"
     ).click().run()
     assert not app.exception
+    opener, following = scripts[-1][:2]
+    assert opener["first_down"]
+    assert following["start_here"]
+    assert (following["down"], following["distance"], following["yards_to_goal"]) == (1, 10, 65)
+    depth = next(field for field in app.slider if field.label == "Initial plays to forecast")
+    depth.set_value(1).run()
+    assert len(scripts[-1]) == 1
+    next(
+        button for button in app.button if button.label == "Gain the first down (10 yd)"
+    ).click().run()
     opener, following = scripts[-1][:2]
     assert opener["first_down"]
     assert following["start_here"]
