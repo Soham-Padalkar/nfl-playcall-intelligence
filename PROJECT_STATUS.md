@@ -17,6 +17,8 @@ Version 0.1.0 delivers the nine-page Streamlit application, local NFL data cache
 
 ## Interactive opening-drive simulator
 
+The game-day preview has two pages. The opening-drive score uses the nine-snap script frozen on November 29 at 1:08 a.m. Central (record `81678d03e3244c1b90ce37e1d5138e2a`). The separate live score uses locally recorded forecasts matched to subsequently reported ESPN plays. Recorder model `ea13282bd20fae7e` is pinned to the Gated MLP. The recorder started before kickoff and waits until the feed window opens. Matchup percentages remain pending until observed plays arrive.
+
 A first down at the end of the projected window opens another window from the new spot. An edited first down keeps a fresh window of plays ahead of it. All 36 tests outside the optional PyTorch suite passed, including simulated and edited first downs at the forecast cutoff.
 
 The simulator projects one result at a time and uses the resulting spot, down, distance, and recent calls for the next forecast. The default takes the median non-turnover gain for the leading call. Users can sample a new drive or substitute a result mid-script. All 40 tests passed locally. The browser showed 2nd & 7 after the default three-yard opening run and 1st & 10 at the Atlanta 40 after a 15-yard override. The November 24 team depth chart supplies projected identities. Actual game-day participation and ball trajectories remain unverified.

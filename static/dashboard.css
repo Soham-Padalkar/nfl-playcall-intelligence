@@ -212,7 +212,18 @@ html { scrollbar-color: var(--color-control) var(--color-paper) }
 .game-field .feed-ball {
   width: 11px; height: 11px; inset-block-start: 50%;
   transform: translate(-50%, -50%); border-radius: 50%; background: var(--color-accent);
-  left: var(--ball-spot); z-index: 1;
+  left: 0; z-index: 1;
+}
+.feed-ball-motion {
+  position: absolute; inset: 0; transform: translateX(var(--ball-spot));
+  pointer-events: none;
+}
+@keyframes observed-spot {
+  from { transform: translateX(var(--from-spot)) }
+  to { transform: translateX(var(--ball-spot)) }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .feed-ball-motion { animation: observed-spot 650ms ease-out both }
 }
 .game-field .feed-target { left: var(--line-to-gain); background: var(--color-accent-2) }
 .gamecast-row { margin-block: var(--space-xs); padding-block: var(--space-sm); border-top: 1px solid var(--color-rule) }

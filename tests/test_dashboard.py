@@ -78,7 +78,10 @@ def isolated_app(monkeypatch, tmp_path):
 def test_dashboard_pages_without_optional_assets(monkeypatch, tmp_path):
     app = isolated_app(monkeypatch, tmp_path)
     assert not app.exception
-    assert len(app.sidebar.radio[0].options) == 9
+    assert app.sidebar.radio[0].options == [
+        "Opening-Drive Predictor",
+        "Live Prediction & Evaluation",
+    ]
     for page in list(app.sidebar.radio[0].options)[1:]:
         app.sidebar.radio[0].set_value(page).run()
         assert not app.exception, page
@@ -157,7 +160,9 @@ def test_freeze_and_adaptive_entry(monkeypatch, tmp_path):
 
     # Exercise the post-kickoff UI while preserving the frozen record.
     game["kickoff_utc"] = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
-    next(button for button in app.button if button.label == "Open live play log").click().run()
+    app = AppTest.from_string(
+        "from playcall.ui_forecast import _manual_live\n_manual_live()", default_timeout=30
+    ).run()
     assert not app.exception
     next(field for field in app.number_input if field.label == "Yards gained").set_value(3)
     next(button for button in app.button if button.label == "Record play and update").click().run()
@@ -205,7 +210,9 @@ def test_freeze_and_adaptive_entry(monkeypatch, tmp_path):
     assert any("First down" in message.value for message in app.success)
 
 
-def test_tracker_pairs_a_captured_forecast_with_the_observed_play(monkeypatch):
+def test_tracker_scores_only_a_captured_forecast(monkeypatch):
+    from playcall import live_recorder
+
     before = Situation("ATL", 1, 10, 75, "ATL 25")
     after = Situation("ATL", 2, 7, 72, "ATL 28")
     snapshot = GameSnapshot(
@@ -226,6 +233,9 @@ def test_tracker_pairs_a_captured_forecast_with_the_observed_play(monkeypatch):
         spot="ATL 25",
     )
     monkeypatch.setattr(ui_gamecast, "_fetch", lambda *args: snapshot)
+    ledger = {"matched": {}}
+    monkeypatch.setattr(live_recorder, "load_live_record", lambda _: ledger)
+    monkeypatch.setattr(live_recorder, "pending_for_snapshot", lambda *args: None)
     monkeypatch.setattr(ui, "get_model", TestForecastModel)
     monkeypatch.setattr(ui, "scheduled_rest", lambda game_id: (14, 7))
     monkeypatch.setattr(
@@ -278,12 +288,29 @@ game_tracker(ui.context()["game"])
         plays=(play,),
         recent_calls=("run",),
     )
+    ledger["matched"]["1"] = {
+        "forecast": {"call": "pass", "probability": 0.6, "result": {"yards": 8}}
+    }
     app.run()
     assert not app.exception
+    assert (
+        next(metric.value for metric in app.metric if metric.label == "Next-play accuracy")
+        == "0.0%"
+    )
     row = next(table.value.iloc[0] for table in app.dataframe if "Actual yards" in table.value)
     assert row["Actual yards"] == 3
     assert row["Model forecast"] == "Pass · 60.0% · +8 yd projected"
-    assert row["Forecast basis"] == "Captured live"
+    assert row["Result"] == "Miss"
+
+
+def test_opening_accuracy_counts_unforecasted_plays_separately():
+    from playcall.evaluation import opening_results
+
+    rows = opening_results(
+        [{"call": "run"}, {"call": "pass"}],
+        ["run", "run", "pass"],
+    )
+    assert [row["Result"] for row in rows] == ["Correct", "Miss", "Unforecasted"]
 
 
 def test_alignment_respects_manual_evidence():

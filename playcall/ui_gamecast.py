@@ -7,129 +7,17 @@ from zoneinfo import ZoneInfo
 import streamlit as st
 
 from playcall import ui
+from playcall.evaluation import frozen_opening, next_play_counts, opening_results
 from playcall.gamecast import GamecastError, load_gamecast
-from playcall.simulation import GameState, representative_outcome
+from playcall.gamecast_forecast import forecast_for_state
+from playcall.simulation import GameState
 
 CENTRAL = ZoneInfo("America/Chicago")
 
 
-@st.cache_data(ttl=20, max_entries=4, show_spinner=False)
+@st.cache_data(ttl=8, max_entries=4, show_spinner=False)
 def _fetch(event_id, away, home):
     return load_gamecast(event_id, away, home)
-
-
-def _spot_key(situation):
-    return (situation.possession, situation.down, situation.distance, situation.yardline_100)
-
-
-def _state(situation, period, clock, scores, game, rest, recent):
-    if (
-        not situation.complete
-        or situation.possession != game["away"]
-        or period not in range(1, 5)
-        or clock is None
-        or None in scores
-    ):
-        return None
-    minutes, seconds = map(int, clock.split(":"))
-    return GameState(
-        offense=game["away"],
-        defense=game["home"],
-        down=situation.down,
-        distance=situation.distance,
-        yardline_100=situation.yardline_100,
-        game_seconds_remaining=(4 - period) * 900 + min(900, minutes * 60 + seconds),
-        score_differential=scores[0] - scores[1],
-        offense_rest=rest[0],
-        defense_rest=rest[1],
-        previous_call=recent[-1] if recent else None,
-        recent_calls=tuple(recent),
-    )
-
-
-def _forecast(model, state, *, detailed=False):
-    prediction = model.predict(state) if detailed else model.call_probabilities(state)
-    call = "pass" if prediction["p_pass"] >= 0.5 else "run"
-    result = representative_outcome(model.outcome_distribution(state, call))
-    options = prediction.get("setups", {}).get(call, {}).get("options", ())
-    return {
-        "call": call,
-        "probability": prediction[f"p_{call}"],
-        "result": result,
-        "setup": options[0] if options else None,
-        "prediction": prediction,
-    }
-
-
-def _observed_states(snapshot, game, rest):
-    scores = (None, None)
-    recent = []
-    states = {}
-    for play in snapshot.plays:
-        if play.team == game["away"] and play.call:
-            states[play.id] = _state(
-                play.before, play.period, play.clock, scores, game, rest, recent
-            )
-            recent = [*recent, play.call][-3:]
-        if None not in (play.away_score, play.home_score):
-            scores = (play.away_score, play.home_score)
-    return states
-
-
-def _settle_pending(session, snapshot):
-    pending = session.get("pending")
-    if not pending:
-        return
-    ids = [play.id for play in snapshot.plays]
-    anchor = pending["anchor"]
-    if anchor is not None and anchor not in ids:
-        return
-    start = ids.index(anchor) + 1 if anchor is not None else 0
-    for play in snapshot.plays[start:]:
-        if play.call or play.scoring or play.turnover:
-            if play.call and _spot_key(play.before) == pending["spot"]:
-                session["recorded"].setdefault(play.id, pending["forecast"])
-            session.pop("pending", None)
-            return
-
-
-def _current_forecast(snapshot, model, game, rest, session):
-    _settle_pending(session, snapshot)
-    if model is None:
-        return None
-    if snapshot.phase == "pregame":
-        return _forecast(
-            model, GameState(offense_rest=rest[0], defense_rest=rest[1]), detailed=True
-        )
-    if snapshot.phase != "live":
-        return None
-    state = _state(
-        snapshot,
-        snapshot.period,
-        snapshot.clock,
-        (snapshot.away_score, snapshot.home_score),
-        game,
-        rest,
-        snapshot.recent_calls,
-    )
-    if state is None or state.game_seconds_remaining == 0:
-        return None
-    key = (
-        _spot_key(snapshot),
-        snapshot.period,
-        snapshot.clock,
-        state.score_differential,
-        state.recent_calls,
-        model.version,
-    )
-    saved = session.get("current")
-    forecast = saved[1] if saved and saved[0] == key else _forecast(model, state, detailed=True)
-    session["current"] = (key, forecast)
-    anchor = snapshot.plays[-1].id if snapshot.plays else None
-    pending = session.get("pending")
-    if not pending or pending["anchor"] != anchor or pending["spot"] != _spot_key(snapshot):
-        session["pending"] = {"anchor": anchor, "spot": _spot_key(snapshot), "forecast": forecast}
-    return forecast
 
 
 def _scoreboard(snapshot, game):
@@ -155,33 +43,55 @@ def _scoreboard(snapshot, game):
     )
 
 
+def _yard_on_field(situation, away):
+    if not situation.possession or situation.yardline_100 is None:
+        return None
+    return 100 - situation.yardline_100 if situation.possession == away else situation.yardline_100
+
+
 def _field_position(snapshot):
-    if not snapshot.possession or snapshot.yardline_100 is None:
+    recorded = next(
+        (
+            play
+            for play in reversed(snapshot.plays)
+            if _yard_on_field(play.before, snapshot.away) is not None
+            and _yard_on_field(play.after, snapshot.away) is not None
+        ),
+        None,
+    )
+    current = snapshot
+    if _yard_on_field(current, snapshot.away) is None and recorded:
+        current = recorded.after
+    position = _yard_on_field(current, snapshot.away)
+    if position is None:
         return
-    atlanta_ball = snapshot.possession == snapshot.away
-    position = 100 - snapshot.yardline_100 if atlanta_ball else snapshot.yardline_100
-    target = position + (snapshot.distance or 0) * (1 if atlanta_ball else -1)
+    atlanta_ball = current.possession == snapshot.away
+    target = position + (current.distance or 0) * (1 if atlanta_ball else -1)
     target = min(100, max(0, target))
     marker = (
         f'<span class="feed-target" style="--line-to-gain:{target}%"></span>'
-        if snapshot.distance
+        if current.distance
         else ""
     )
-    label = f"{snapshot.possession} possession"
-    if snapshot.down in range(1, 5) and snapshot.distance:
-        ordinal = ("1st", "2nd", "3rd", "4th")[snapshot.down - 1]
-        to_go = "goal" if snapshot.distance >= snapshot.yardline_100 else snapshot.distance
+    label = f"{current.possession} possession" if current is snapshot else "Last reported spot"
+    if current.down in range(1, 5) and current.distance:
+        ordinal = ("1st", "2nd", "3rd", "4th")[current.down - 1]
+        to_go = "goal" if current.distance >= current.yardline_100 else current.distance
         label += f" · {ordinal} & {to_go}"
-    if snapshot.spot:
-        label += f" · {snapshot.spot}"
+    if current.spot:
+        label += f" · {current.spot}"
+    start = position
+    if recorded and _yard_on_field(recorded.after, snapshot.away) == position:
+        start = _yard_on_field(recorded.before, snapshot.away)
     st.html(
         f'<div class="game-field"><strong>{escape(label)}</strong>'
         f'<div class="field-position-track" aria-hidden="true">{marker}'
-        f'<span class="feed-ball" style="--ball-spot:{position}%"></span></div>'
+        f'<div class="feed-ball-motion" style="--from-spot:{start}%;--ball-spot:{position}%">'
+        '<span class="feed-ball"></span></div></div>'
         '<div class="field-position-labels"><span>ATL goal</span><span>50</span>'
         "<span>MIN goal</span></div></div>"
     )
-    st.caption("Lime marks the ball. Blue marks the line to gain.")
+    st.caption("Ball movement follows ESPN’s reported spots. Blue marks the line to gain.")
 
 
 def _forecast_text(forecast):
@@ -190,33 +100,13 @@ def _forecast_text(forecast):
     return f"{forecast['call'].title()} · {forecast['probability']:.1%}{gain}"
 
 
-def _recent_plays(snapshot, model, game, rest, session):
-    st.subheader("Play-by-play and predictions")
+def _recent_plays(snapshot, matched):
     if not snapshot.plays:
         st.info("Play-by-play will appear when ESPN publishes the first play.")
         return
-    plays = snapshot.plays[-12:]
-    if snapshot.opening_plays:
-        selection = st.segmented_control(
-            "Plays to show", ["Recent plays", "Atlanta opening drive"], default="Recent plays"
-        )
-        if selection == "Atlanta opening drive":
-            plays = snapshot.opening_plays
-            if snapshot.opening_drive and snapshot.opening_drive.result:
-                st.caption(f"Drive result · {snapshot.opening_drive.result}")
-    states = _observed_states(snapshot, game, rest)
-    recorded = session["recorded"]
-    replay = session["replay"]
     rows = []
-    for play in reversed(plays):
-        forecast = recorded.get(play.id)
-        basis = "Captured live"
-        if forecast is None and model is not None and (state := states.get(play.id)) is not None:
-            key = (play.id, state, model.version)
-            if key not in replay:
-                replay[key] = _forecast(model, state)
-            forecast = replay[key]
-            basis = "Pre-snap replay"
+    for play in reversed(snapshot.plays[-12:]):
+        forecast = matched.get(play.id, {}).get("forecast") if play.call else None
         rows.append(
             {
                 "Clock": f"Q{play.period} {play.clock or ''}" if play.period else "—",
@@ -224,7 +114,9 @@ def _recent_plays(snapshot, model, game, rest, session):
                 "Actual play": play.text,
                 "Actual yards": play.yards,
                 "Model forecast": _forecast_text(forecast) if forecast else "—",
-                "Forecast basis": basis if forecast else "—",
+                "Result": ("Correct" if forecast["call"] == play.call else "Miss")
+                if forecast
+                else "—",
             }
         )
     st.dataframe(
@@ -237,24 +129,59 @@ def _recent_plays(snapshot, model, game, rest, session):
         },
     )
     st.caption(
-        "Captured live means forecast before ESPN reported the play in this session. "
-        "Pre-snap replays use recorded down, distance, clock, score and earlier calls."
+        "Only forecasts saved before ESPN reported the play appear alongside actual results."
     )
 
 
-@st.fragment(run_every="30s")
+def _ledger(event_id):
+    from playcall.live_recorder import load_live_record
+
+    try:
+        return load_live_record(event_id)
+    except (OSError, ValueError):
+        st.warning("The forecast recording could not be read.")
+        return {}
+
+
+def _next_accuracy(plays, matched, grading):
+    correct, scored, eligible = next_play_counts(plays, matched)
+    st.metric("Next-play accuracy", f"{correct / scored:.1%}" if scored else "—")
+    st.caption(
+        f"{correct} correct out of {scored} scored. Coverage {scored}/{eligible} reported Atlanta runs and passes. "
+        + grading
+    )
+
+
+@st.fragment(run_every="10s")
 def game_tracker(game):
+    from playcall.live_recorder import pending_for_snapshot
+
     event_id = game.get("espn_event_id")
     if not event_id:
         st.info("No game feed is configured for this matchup.")
         return
+    ledger = _ledger(event_id)
+    matched = ledger.get("matched", {})
     live_key = f"espn_tracker_{event_id}"
-    session = st.session_state.setdefault(live_key, {"recorded": {}, "replay": {}})
+    session = st.session_state.setdefault(live_key, {})
     try:
         snapshot = _fetch(event_id, game["away"], game["home"])
     except GamecastError:
         snapshot = session.get("snapshot")
         st.warning("The ESPN feed is temporarily unavailable. The tracker will retry.")
+        if ledger.get("status") == "final" and "final_play_calls" in ledger:
+            score = ledger["final_score"]
+            if score["away"] is not None and score["home"] is not None:
+                st.write(
+                    f"Final score · {game['away']} {score['away']} · {game['home']} {score['home']}"
+                )
+            plays = [
+                (play["id"], play["call"])
+                for play in ledger["final_play_calls"]
+                if play["team"] == game["away"]
+            ]
+            _next_accuracy(plays, matched, "Saved final ESPN results.")
+            return
         if snapshot is None:
             return
         st.caption("Showing the last successful update.")
@@ -266,12 +193,12 @@ def game_tracker(game):
     checked = datetime.fromisoformat(snapshot.fetched_at).astimezone(CENTRAL)
     source = f"https://www.espn.com/nfl/game/_/gameId/{event_id}"
     st.caption(
-        f"Feed checked {checked:%I:%M:%S %p %Z}. Refreshes every 30 seconds. [ESPN Gamecast]({source})"
+        f"Feed checked {checked:%I:%M:%S %p %Z}. Refreshes every 10 seconds. [ESPN Gamecast]({source})"
     )
     actual, prediction = st.columns(2)
     with actual:
         st.subheader("On the field")
-        if snapshot.phase == "live":
+        if snapshot.phase in {"live", "final"}:
             _field_position(snapshot)
         if snapshot.plays:
             play = snapshot.plays[-1]
@@ -285,23 +212,31 @@ def game_tracker(game):
             st.info("Waiting for play-by-play data from ESPN.")
         if snapshot.current_drive and snapshot.current_drive.description:
             st.caption(snapshot.current_drive.description)
-    model = ui.get_model()
-    rest = ui.scheduled_rest(game["game_id"]) if model is not None else (None, None)
     with prediction:
-        st.subheader("Atlanta’s next play")
-        forecast = None if stale else _current_forecast(snapshot, model, game, rest, session)
+        st.subheader("Predicted next play")
+        pending = (
+            pending_for_snapshot(ledger, snapshot)
+            if ledger and not stale and snapshot.phase == "live"
+            else None
+        )
+        forecast = pending["forecast"] if pending else None
+        if not stale and snapshot.phase == "pregame" and (model := ui.get_model()):
+            away_rest, home_rest = ui.scheduled_rest(game["game_id"])
+            forecast = forecast_for_state(
+                model, GameState(offense_rest=away_rest, defense_rest=home_rest), detailed=True
+            )
         if stale:
             st.info("Waiting for a fresh game state to forecast the next play.")
         elif snapshot.phase == "final":
             st.info("Final. Review the actual plays and their forecasts below.")
         elif forecast is None:
             message = "Waiting for a complete Atlanta pre-snap state from the feed."
-            if model is None:
-                message = "Load a trained model to see the forecast."
-            elif snapshot.possession and snapshot.possession != game["away"]:
+            if snapshot.possession and snapshot.possession != game["away"]:
                 message = (
                     "Minnesota has possession. The forecast resumes when Atlanta gets the ball."
                 )
+            elif ledger.get("status") in {None, "idle", "timeout", "feed_unavailable"}:
+                message = "The forecast recorder is waiting for a usable update."
             st.info(message)
         else:
             if snapshot.phase == "pregame":
@@ -309,13 +244,85 @@ def game_tracker(game):
             st.html(
                 f'<div class="next-call"><strong>{escape(_forecast_text(forecast))}</strong></div>'
             )
-            if forecast["setup"]:
+            if forecast.get("setup"):
                 setup = forecast["setup"]
                 st.write(
                     f"{setup['personnel']} personnel, {setup['formation']}, {setup['concept']}."
                 )
-            ui.show_prediction(forecast["prediction"], details=False)
-    _recent_plays(snapshot, model, game, rest, session)
+        plays = [
+            (play.id, play.call)
+            for play in snapshot.plays
+            if play.team == snapshot.away and play.call
+        ]
+        grading = "Provisional until the game is final."
+        if snapshot.phase == "final":
+            grading = (
+                "Final game feed and recorded matches."
+                if ledger.get("status") == "final"
+                else "ESPN is final. The recorder has yet to confirm its final results."
+            )
+        _next_accuracy(plays, matched, grading)
+        st.caption(
+            "Forecasts after Atlanta’s opening drive are outside the model’s evaluated scope."
+        )
+    with st.expander("Play-by-play and predictions"):
+        _recent_plays(snapshot, matched)
+
+
+@st.fragment(run_every="10s")
+def opening_accuracy(game, root):
+    if not game.get("espn_event_id"):
+        return
+    record = frozen_opening(root, game)
+    if record is None:
+        st.metric(
+            "Opening-drive accuracy", "—", help="No pregame baseline was frozen for this game."
+        )
+        return
+    script = record["opening_script"]
+    event_id = game["espn_event_id"]
+    snapshot_key = f"opening_feed_{event_id}"
+    try:
+        snapshot = _fetch(event_id, game["away"], game["home"])
+    except GamecastError:
+        ledger = _ledger(event_id)
+        snapshot = st.session_state.get(snapshot_key)
+        if ledger.get("status") == "final" and "final_opening_calls" in ledger:
+            calls = ledger["final_opening_calls"]
+            final = True
+            st.caption("Showing saved final ESPN results.")
+        elif snapshot is None:
+            st.metric("Opening-drive accuracy", "—", help="Waiting for the ESPN feed.")
+            return
+        else:
+            calls = [play.call for play in snapshot.opening_plays]
+            final = snapshot.phase == "final"
+            st.caption("Showing the last successful ESPN update.")
+    else:
+        st.session_state[snapshot_key] = snapshot
+        calls = [play.call for play in snapshot.opening_plays]
+        final = snapshot.phase == "final"
+    rows = opening_results(script, calls)
+    correct = sum(row["Result"] == "Correct" for row in rows)
+    st.metric("Opening-drive accuracy", f"{correct / len(rows):.1%}" if rows else "—")
     st.caption(
-        "Forecasts use the Atlanta opening-drive model. Later possessions are outside its evaluated scope."
+        f"{correct} correct out of {len(rows)} reported Atlanta opening-drive runs and passes. "
+        "Calls are matched in snap order. Unforecasted snaps remain in the denominator. "
+        + ("Final game feed." if final else "Provisional until the game is final.")
     )
+    with st.expander("Frozen opening script vs. actual"):
+        st.caption(f"Frozen {record['created_at']} · {len(script)} projected snaps")
+        st.dataframe(
+            rows
+            or [
+                {
+                    "Snap": index,
+                    "Frozen call": play["call"],
+                    "Actual call": "—",
+                    "Result": "Pending",
+                }
+                for index, play in enumerate(script, 1)
+            ],
+            hide_index=True,
+            width="stretch",
+        )

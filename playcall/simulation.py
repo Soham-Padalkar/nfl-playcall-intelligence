@@ -265,12 +265,24 @@ def _record(model, game_id, kind, now):
     }
 
 
-def freeze_forecast(model, state, game_id, kickoff_utc, root=PREDICTIONS_ROOT, depth=3):
+def freeze_forecast(
+    model, state, game_id, kickoff_utc, root=PREDICTIONS_ROOT, depth=3, *, evaluation_baseline=False
+):
     now = datetime.now(UTC)
     kickoff = datetime.fromisoformat(kickoff_utc) if isinstance(kickoff_utc, str) else kickoff_utc
     if kickoff.tzinfo is None or now >= kickoff:
         raise ValueError("Pre-game forecasts require a timezone-aware kickoff in the future.")
     forecast = opening_tree(model, state, depth=depth)
+    script = (
+        [
+            {"call": edge["call"], "yards": edge["outcome"]["yards"]}
+            for _, edge in project_script(
+                model, state, depth, prediction=forecast["root"]["prediction"]
+            )
+        ]
+        if evaluation_baseline
+        else None
+    )
     now = datetime.now(UTC)
     if now >= kickoff:
         raise ValueError("Kickoff passed before this forecast could be frozen.")
@@ -278,6 +290,10 @@ def freeze_forecast(model, state, game_id, kickoff_utc, root=PREDICTIONS_ROOT, d
     payload.update(
         state=asdict(state), kickoff_utc=kickoff.astimezone(UTC).isoformat(), forecast=forecast
     )
+    if evaluation_baseline:
+        if not script:
+            raise ValueError("The evaluation baseline requires at least one projected play.")
+        payload.update(evaluation_baseline=True, opening_script=script)
     return _save_record(payload, root)
 
 
