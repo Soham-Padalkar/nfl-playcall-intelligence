@@ -1,6 +1,7 @@
 import pytest
 import requests
 
+from playcall.concept_accuracy import score_concepts
 from playcall.gamecast import GamecastError, load_gamecast, parse_gamecast
 
 EVENT = "401873084"
@@ -236,3 +237,64 @@ def test_summary_load_handles_unavailable_scoreboard_without_writes(monkeypatch)
     assert snapshot.complete
     assert snapshot.state_source == "last_play"
     assert snapshot.yardline_100 == 69
+
+
+@pytest.mark.parametrize(
+    "kind,description,expected",
+    [
+        ("Rush", "B.Robinson left tackle to ATL 28 for 11 yards.", "Left run"),
+        ("Rush", "B.Robinson up the middle to ATL 39 for 5 yards.", "Middle run"),
+        ("Rush", "(Shotgun) M.Penix scrambles right tackle to MIN 8.", None),
+        ("Pass Reception", "M.Penix pass short middle to D.London.", "Short pass middle"),
+        ("Pass Incompletion", "M.Penix pass incomplete deep left to K.Pitts.", "Deep pass left"),
+        ("Pass Reception", "M.Penix screen pass to B.Robinson for 15 yards.", "Screen pass"),
+        (
+            "Pass Interception Return",
+            "M.Penix pass deep right intended for D.London INTERCEPTED by B.Murphy.",
+            "Deep pass right",
+        ),
+        ("Pass Reception", "M.Penix pass to D.London for 29 yards.", None),
+        ("Sack", "M.Penix sacked for a loss.", None),
+        ("Kickoff", "D.London right end for a 99-yard return.", None),
+        ("Rush", "B.Robinson left tackle. PENALTY on ATL, Holding - No Play.", None),
+    ],
+)
+def test_concept_labels_only_explicit_comparable_action(kind, description, expected):
+    raw = play(1, kind, field(), field(), text=description)
+    snapshot = parse(summary("post", {"previous": [drive("d1", "1", raw)]}))
+    assert snapshot.plays[0].concept == expected
+
+
+@pytest.mark.parametrize(
+    "fields,expected",
+    [
+        ({"wallclock": "2026-11-29T18:07:28Z"}, "2026-11-29T18:07:28Z"),
+        ({"wallClock": "2026-11-29T12:07:28.100-06:00"}, "2026-11-29T12:07:28.100-06:00"),
+        ({"wallclock": "2026-11-29T18:07:28"}, None),
+        ({"wallclock": "2026-02-29T18:07:28Z"}, None),
+        ({"wallclock": "2026-11-29T18:07:28+01:99"}, None),
+        ({"modified": "2026-11-29T18:07:28Z"}, None),
+    ],
+)
+def test_play_wall_clock_preserves_source_provenance(fields, expected):
+    raw = play(1, "Rush", field(), field(), **fields)
+    snapshot = parse(summary("post", {"previous": [drive("d1", "1", raw)]}))
+    assert snapshot.plays[0].wall_clock == expected
+
+
+def test_concept_scores_track_unobservable_actuals_and_unsupported_forecasts():
+    predictions = ["Left tackle run", "Deep pass left", "Slant target", "Short pass right"]
+    actuals = ["Left run", "Deep pass middle", "Short pass right", None]
+    assert score_concepts(predictions, actuals) == {
+        "eligible": 4,
+        "observed": 3,
+        "forecast_comparable": 3,
+        "scored": 2,
+        "correct": 1,
+        "accuracy": 0.5,
+        "coverage": 0.5,
+    }
+    assert score_concepts([None], ["Left run"])["accuracy"] is None
+    assert score_concepts([], [])["coverage"] is None
+    with pytest.raises(ValueError):
+        score_concepts(["Left run"], [])

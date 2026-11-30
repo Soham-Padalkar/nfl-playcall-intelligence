@@ -74,6 +74,22 @@ The local task runs at 6 a.m. through December 1, 2026. It requires this checkou
 
 ## Frozen-drive test and release artifacts
 
+### Carolina at Tampa Bay live evaluation
+
+Select the matchup with `NFL_MATCHUP=car-tb`. The Carolina model uses regular-season and postseason public play-by-play from 2024 through November 29, 2026, excluding the target game. It estimates run/pass and nine directional concept families using down, distance, field position, clock, score, matchup, and up to three earlier calls by the same offense.
+
+```powershell
+$env:NFL_MATCHUP = 'car-tb'
+python -m playcall.panthers_model --data-root data/panthers_pbp --fetch-missing
+python -m playcall.live_recorder
+```
+
+In a separate terminal on the same host, set the same matchup and run `streamlit run app.py`. Open **Live Prediction & Evaluation**. The host polls ESPN every five seconds during play. The web page refreshes every ten seconds while open. Closing the browser leaves the recorder running. Suspending or powering off the host pauses its work.
+
+**Run/pass accuracy** uses scored Carolina runs and passes with a matching forecast saved before ESPN’s play timestamp. **Concept accuracy** also requires a supported concept in ESPN’s description, such as left run or deep pass right. Each card reports scored snaps alongside eligible snaps. The frozen opening-drive score compares calls in order and has a separate denominator. ESPN provides scoreboard and play-by-play updates. nflverse supplies historical training data.
+
+The **Panthers live forecasts** GitHub Actions workflow can run the recorder and dashboard on a GitHub-hosted runner during the configured November 30 game window. A push to `codex/panthers-game-day` during the launch window queues the recording. If the workflow is on the repository’s default branch, GitHub also supports scheduled and manual launches. The recorder continues if the temporary dashboard tunnel is unavailable. The run publishes the temporary dashboard link in its logs and saves the forecast ledger and training report as an artifact. The dashboard link expires when the job ends.
+
 ### Explore Atlanta’s first drive
 
 Open **Opening-Drive Predictor** to watch Atlanta’s projected opening script. Play the sequence or step through individual snaps. Select a position icon to see the projected Falcon for that spot. Each snap uses the forecast’s personnel group, formation, concept family and simulated gain. The ball path and player spacing illustrate the play. The depth chart supplies projected identities. The default script starts with a four-snap window, adjustable in the starting-state controls. A first down on the last projected snap or an edited snap extends the window from the new spot. Use **Explore conditional branches** to check how a different result changes the next call. Select **Freeze pregame forecast** to save the current tree with its assumptions.

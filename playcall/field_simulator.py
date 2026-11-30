@@ -152,7 +152,7 @@ button:disabled { opacity: .55; cursor: not-allowed }
       <button id="next" type="button">Next</button>
     </nav>
     <div class="player-info" id="player-info" aria-live="polite"></div>
-    <div class="field" id="field" role="group" aria-label="Atlanta offensive alignment">
+    <div class="field" id="field" role="group" aria-label="Projected offensive alignment">
       <canvas id="surface" aria-hidden="true"></canvas>
       <div class="markers" id="markers"></div>
       <div class="ball-layer" aria-hidden="true"><span class="ball" id="ball" hidden></span></div>
@@ -178,6 +178,10 @@ const ui = Object.fromEntries(
   [...document.querySelectorAll("[id]")].map(element => [element.id, element])
 );
 const plays = JSON.parse(ui.plays.textContent);
+const offense = plays[0]?.offense || "ATL";
+const defense = plays[0]?.defense || "MIN";
+const offenseName = (plays[0]?.offense_name || "Atlanta").toUpperCase();
+const defenseName = (plays[0]?.defense_name || "Minnesota").toUpperCase();
 const ctx = ui.surface.getContext("2d");
 const theme = getComputedStyle(document.documentElement);
 const color = name => theme.getPropertyValue("--color-" + name).trim();
@@ -248,8 +252,8 @@ function pitch() {
   ctx.font = "600 15px " + theme.getPropertyValue("--font-body");
   ctx.textAlign = "center";
   ctx.fillStyle = color("ink");
-  if (top >= 104) ctx.fillText("MINNESOTA", width / 2, y(105) + 5);
-  if (snap.bottom <= -4) ctx.fillText("ATLANTA", width / 2, y(-5) + 5);
+  if (top >= 104) ctx.fillText(defenseName, width / 2, y(105) + 5);
+  if (snap.bottom <= -4) ctx.fillText(offenseName, width / 2, y(-5) + 5);
 
   if (motion?.trace) {
     const [first, ...rest] = motion.trace;
@@ -360,7 +364,7 @@ function loadPlay(newIndex) {
   ui.down.textContent = (ordinal[play.down] || "Down") + " & " +
     ((Number(play.distance) || 0) >= 100 - start ? "Goal" : play.distance);
   ui.spot.textContent = start === 50 ? "Midfield" :
-    (start < 50 ? "ATL " + start : "MIN " + (100 - start));
+    (start < 50 ? offense + " " + start : defense + " " + (100 - start));
   ui.snap.textContent = "Snap " + (index + 1) + " of " + plays.length;
   const gain = hasGain ? (play.gain > 0 ? "+" : "") + play.gain + " yd simulated" : "Gain unavailable";
   const call = play.call ? String(play.call).replace(/^./, letter => letter.toUpperCase()) : "";
@@ -369,7 +373,7 @@ function loadPlay(newIndex) {
   const result = call === "Pass" && play.gain === 0 ? "Completion unknown" : "";
   const nextSpot = 100 - play.next_yards_to_goal;
   const nextField = nextSpot === 50 ? "midfield" :
-    (nextSpot < 50 ? "ATL " + nextSpot : "MIN " + (100 - nextSpot));
+    (nextSpot < 50 ? offense + " " + nextSpot : defense + " " + (100 - nextSpot));
   const nextState = play.end_reason || (play.next_down
     ? "Next: " + ordinal[play.next_down] + " & " +
       (play.next_distance >= play.next_yards_to_goal ? "Goal" : play.next_distance) +

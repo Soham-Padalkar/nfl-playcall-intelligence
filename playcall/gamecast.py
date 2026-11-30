@@ -32,6 +32,12 @@ FUMBLE_TYPES = {
 }
 STATE_BREAKS = {"end period", "end of half", "end of regulation", "end of game"}
 SPOT = re.compile(r"([A-Z]+)\s*(\d{1,2})|(?:MIDFIELD|50)", re.I)
+RUN_DIRECTION = re.compile(r"\b(?:up the (middle)|(left|right) (?:end|guard|tackle))\b", re.I)
+PASS_TARGET = re.compile(r"\bpass (?:incomplete )?(short|deep) (left|middle|right)\b", re.I)
+SCREEN_PASS = re.compile(r"\bscreen pass\b|\bpass (?:incomplete )?on (?:a |the )?screen\b", re.I)
+ISO_TIMESTAMP = re.compile(
+    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)"
+)
 
 
 class GamecastError(RuntimeError):
@@ -72,6 +78,8 @@ class Play:
     scoring: bool
     turnover: bool
     penalty: bool
+    wall_clock: str | None = None
+    concept: str | None = None
 
 
 @dataclass(frozen=True)
@@ -141,6 +149,17 @@ def _clock(value):
     return None
 
 
+def _wall_clock(raw):
+    for value in (raw.get("wallclock"), raw.get("wallClock")):
+        if isinstance(value, str) and ISO_TIMESTAMP.fullmatch(value):
+            try:
+                datetime.fromisoformat(value)
+            except ValueError:
+                continue
+            return value
+    return None
+
+
 def _sequence(play):
     sequence = _number(play.get("sequenceNumber"), 0)
     return sequence if sequence is not None else float("inf")
@@ -202,12 +221,33 @@ def _call(kind, text, penalty):
     return None
 
 
+def _concept(call, kind, text):
+    # Isolate the initial action from returns, fumbles, and appended penalties.
+    action = re.split(r"\b(?:fumbles?|intercepted by|penalty)\b", text, maxsplit=1, flags=re.I)[0]
+    if call == "run" and not re.search(r"\bscrambl\w*\b", action, re.I):
+        match = RUN_DIRECTION.search(action)
+        if match:
+            return f"{(match[1] or match[2]).title()} run"
+    if (
+        call == "pass"
+        and not kind.casefold().startswith("sack")
+        and not re.search(r"\bsacked\b", action, re.I)
+    ):
+        if SCREEN_PASS.search(action):
+            return "Screen pass"
+        match = PASS_TARGET.search(action)
+        if match:
+            return f"{match[1].title()} pass {match[2].lower()}"
+    return None
+
+
 def _parse_play(raw, drive_id, teams):
     before = _normalize_situation(raw.get("start"), teams)
     after = _normalize_situation(raw.get("end"), teams)
     kind = str(_record(raw.get("type")).get("text") or "Play")
     text = str(raw.get("text") or "")
     penalty = raw.get("isPenalty") is True or kind.casefold() == "penalty"
+    call = _call(kind, text, penalty) if before.complete else None
     return Play(
         id=_identifier(raw.get("id")),
         drive_id=drive_id,
@@ -215,7 +255,7 @@ def _parse_play(raw, drive_id, teams):
         period=_number(_record(raw.get("period")).get("number"), 1),
         clock=_clock(_record(raw.get("clock")).get("displayValue")),
         kind=kind,
-        call=_call(kind, text, penalty) if before.complete else None,
+        call=call,
         text=text,
         yards=_number(raw.get("statYardage")),
         before=before,
@@ -225,6 +265,8 @@ def _parse_play(raw, drive_id, teams):
         scoring=raw.get("scoringPlay") is True,
         turnover=raw.get("isTurnover") is True,
         penalty=penalty,
+        wall_clock=_wall_clock(raw),
+        concept=_concept(call, kind, text),
     )
 
 

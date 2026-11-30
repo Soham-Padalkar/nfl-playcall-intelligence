@@ -1,3 +1,4 @@
+import json
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
@@ -36,7 +37,11 @@ def play(play_id, before, after, *, call=None, kind="Kickoff", penalty=False):
 
 
 KICK = play("1", Situation(), ATL25)
-RUSH = play("2", ATL25, ATL28, call="run", kind="Rush")
+RUSH = replace(
+    play("2", ATL25, ATL28, call="run", kind="Rush"),
+    wall_clock=(KICKOFF + timedelta(seconds=10)).isoformat(),
+    concept="Inside run",
+)
 PENALTY = play("3", ATL25, ATL25, kind="Penalty", penalty=True)
 
 
@@ -113,6 +118,7 @@ def test_restart_matches_only_the_forecast_captured_before_result(tmp_path):
     assert restarted["matched"][RUSH.id]["captured_at"] == captured["captured_at"]
     assert restarted["matched"][RUSH.id]["matched_at"] == actual.fetched_at
     assert restarted["matched"][RUSH.id]["result_poll_started_at"] > captured["captured_at"]
+    assert restarted["matched"][RUSH.id]["actual"]["wall_clock"] == RUSH.wall_clock
     assert restarted["pending"]["anchor"] == RUSH.id
     observe(restarted, model, 20, KICK, RUSH, state=Situation(), phase="final")
     assert restarted["status"] == "final"
@@ -120,7 +126,9 @@ def test_restart_matches_only_the_forecast_captured_before_result(tmp_path):
     assert list(restarted["matched"]) == [RUSH.id]
     assert restarted["final_opening_calls"] == ["run"]
     assert restarted["final_opening_play_ids"] == [RUSH.id]
-    assert restarted["final_play_calls"] == [{"id": RUSH.id, "team": "ATL", "call": "run"}]
+    assert restarted["final_play_calls"] == [
+        {"id": RUSH.id, "team": "ATL", "call": "run", "concept": "Inside run"}
+    ]
     assert restarted["final_score"] == {"away": 0, "home": 0}
 
 
@@ -164,6 +172,93 @@ def test_pregame_late_start_and_regressed_feed_cannot_backfill(tmp_path):
     assert len(model.states) == 1
 
 
+@pytest.mark.parametrize(
+    "wall_clock,reason",
+    [
+        (None, "missing_play_wall_clock"),
+        ("2026-11-29T18:00:01Z", "capture_at_or_after_play"),
+        ("2026-11-29T18:00:02.050000Z", "capture_at_or_after_play"),
+        ("2026-11-29T19:00:00Z", "play_wall_clock_after_result_fetch"),
+    ],
+)
+def test_feed_publication_order_does_not_establish_presnap_timing(tmp_path, wall_clock, reason):
+    record = recorder.load_live_record(EVENT, root=tmp_path)
+    model = Model()
+    observe(record, model, 2, KICK)
+    captured = record["pending"]
+    observe(record, model, 12, KICK, replace(RUSH, wall_clock=wall_clock), state=ATL28)
+    assert record["matched"] == {}
+    excluded = record["excluded"][RUSH.id]
+    assert excluded["captured_at"] == captured["captured_at"]
+    assert excluded["actual"]["wall_clock"] == wall_clock
+    assert excluded["exclusion_reason"] == reason
+
+
+def test_legacy_matches_are_excluded_when_read_without_changing_saved_evidence(tmp_path):
+    record = recorder.load_live_record(EVENT, root=tmp_path)
+    model = Model()
+    observe(record, model, 2, KICK)
+    observe(record, model, 12, KICK, RUSH, state=ATL28)
+    original = record["matched"][RUSH.id]
+    original["actual"].pop("wall_clock")
+    record.pop("excluded")
+    record.pop("seen_play_ids")
+    record.pop("capture_anchor")
+    path = tmp_path / f"{EVENT}.json"
+    recorder._publish(path, record)
+    saved = path.read_bytes()
+    saved_match = json.loads(saved)["matched"][RUSH.id]
+
+    recovered = recorder.load_live_record(EVENT, root=tmp_path)
+    assert recovered["matched"] == {}
+    assert recovered["excluded"][RUSH.id] == {
+        **saved_match,
+        "exclusion_reason": "missing_play_wall_clock",
+    }
+    assert path.read_bytes() == saved
+
+
+def test_inserted_history_preserves_pending_match_and_continues_capturing(tmp_path):
+    record = recorder.load_live_record(EVENT, root=tmp_path)
+    model = Model()
+    early = replace(KICK, id="0")
+    second = replace(RUSH, id="4", before=ATL28, wall_clock="2026-11-29T18:00:15Z")
+    observe(record, model, 2, KICK)
+    observe(record, model, 12, early, KICK, RUSH, state=ATL28)
+    assert list(record["matched"]) == [RUSH.id]
+    assert record["pending"]["anchor"] == RUSH.id
+    observe(record, model, 20, KICK, RUSH, second, state=ATL28)
+    assert record["status"] == "live"
+    assert list(record["matched"]) == [RUSH.id, second.id]
+
+
+def test_rewound_history_cannot_duplicate_or_create_retrospective_forecast(tmp_path):
+    record = recorder.load_live_record(EVENT, root=tmp_path)
+    model = Model()
+    replacement = replace(KICK, id="4")
+    observe(record, model, 2, KICK)
+    observe(record, model, 12, KICK, RUSH, state=ATL28)
+    observe(record, model, 20, replacement, KICK)
+    observe(record, model, 25, replacement, KICK)
+    assert record["pending"] is None
+    observe(record, model, 30, replacement, KICK, RUSH, state=ATL28)
+    assert record["pending"] is None
+    assert list(record["matched"]) == [RUSH.id]
+    assert len(model.states) == 2
+
+
+def test_timing_correction_removes_previously_scored_forecast(tmp_path):
+    record = recorder.load_live_record(EVENT, root=tmp_path)
+    model = Model()
+    observe(record, model, 2, KICK)
+    observe(record, model, 12, KICK, RUSH, state=ATL28)
+    revised = replace(RUSH, wall_clock="2026-11-29T18:00:01Z")
+    observe(record, model, 20, KICK, revised, state=ATL28)
+    assert record["matched"] == {}
+    assert record["excluded"][RUSH.id]["exclusion_reason"] == "capture_at_or_after_play"
+    assert record["excluded"][RUSH.id]["original_actual"]["wall_clock"] == RUSH.wall_clock
+
+
 def test_result_revised_to_penalty_is_audited_and_removed_from_matches(tmp_path):
     record = recorder.load_live_record(EVENT, root=tmp_path)
     model = Model()
@@ -196,7 +291,8 @@ def test_worker_retries_and_stops_at_final(monkeypatch, tmp_path):
             raise GamecastError("network unavailable")
         if len(polled_at) == 3:
             return snapshot(-105, KICK)
-        return snapshot(-100, KICK, RUSH, phase="final")
+        timed_rush = replace(RUSH, wall_clock=(KICKOFF - timedelta(seconds=102)).isoformat())
+        return snapshot(-100, KICK, timed_rush, phase="final")
 
     def advance(seconds):
         wall[0] += timedelta(seconds=seconds)

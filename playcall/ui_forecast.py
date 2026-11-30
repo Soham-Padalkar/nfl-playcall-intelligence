@@ -1,6 +1,7 @@
 """Pregame forecasts, decision-tree exploration, and adaptive evaluation."""
 
 import json
+import os
 from datetime import UTC, datetime
 from math import log
 
@@ -15,27 +16,32 @@ PREDICTIONS = ui.DATA / "predictions"
 def _state_inputs(include_depth=True):
     from playcall.simulation import GameState
 
+    game = ui.context()["game"]
+    away = game.get("away_name", "Atlanta")
+    home = game.get("home_name", "Minnesota")
     cols = st.columns(3)
     down = cols[0].selectbox("Down", [1, 2, 3, 4])
     distance = cols[1].number_input("Yards to gain", 1, 99, 10)
-    position = cols[2].number_input("Yards to Minnesota’s goal line", 1, 99, 75)
+    position = cols[2].number_input(f"Yards to {home}’s goal line", 1, 99, 75)
     cols = st.columns(3)
     seconds = cols[0].number_input("Game clock (seconds remaining)", 1, 3600, 3600)
-    score = cols[1].number_input("Atlanta score differential", -99, 99, 0)
+    score = cols[1].number_input(f"{away} score differential", -99, 99, 0)
     previous = cols[2].selectbox(
         "Previous play",
         [None, "run", "pass"],
         format_func=lambda value: value.title() if value else "None",
     )
-    personnel = st.text_input(
-        "Offensive personnel", placeholder="Use the charted label, if available"
-    )
+    personnel = ""
+    if game.get("away") != "CAR":
+        personnel = st.text_input(
+            "Offensive personnel", placeholder="Use the charted label, if available"
+        )
     with st.expander("Rest days and tree size" if include_depth else "Rest days"):
         cols = st.columns(3 if include_depth else 2)
-        game_id = ui.context()["game"]["game_id"]
+        game_id = game["game_id"]
         away_rest, home_rest = ui.scheduled_rest(game_id)
-        offense_rest = cols[0].number_input("Atlanta days of rest", 0, 24, value=away_rest)
-        defense_rest = cols[1].number_input("Minnesota days of rest", 0, 24, value=home_rest)
+        offense_rest = cols[0].number_input(f"{away} days of rest", 0, 24, value=away_rest)
+        defense_rest = cols[1].number_input(f"{home} days of rest", 0, 24, value=home_rest)
         depth = cols[2].slider("Initial plays to forecast", 1, 6, 4) if include_depth else 3
     state = GameState(
         down=down,
@@ -43,8 +49,8 @@ def _state_inputs(include_depth=True):
         yardline_100=position,
         score_differential=score,
         game_seconds_remaining=seconds,
-        offense="ATL",
-        defense="MIN",
+        offense=game.get("away", "ATL"),
+        defense=game.get("home", "MIN"),
         previous_call=previous,
         personnel=personnel.strip() or None,
         offense_rest=offense_rest,
@@ -229,7 +235,11 @@ def _render_drive(plays, lineup_cutoff=None, resume_after=None):
     game = ui.context()["game"]
     game_parts = game["game_id"].split("_")
     evidence = None
-    if len(game_parts) == 4 and all(part.isdigit() for part in game_parts[:2]):
+    if (
+        game.get("away") != "CAR"
+        and len(game_parts) == 4
+        and all(part.isdigit() for part in game_parts[:2])
+    ):
         evidence = _lineup_evidence(
             ui.DATA,
             int(game_parts[0]),
@@ -247,6 +257,10 @@ def _render_drive(plays, lineup_cutoff=None, resume_after=None):
         script.append(
             {
                 "down": state["down"],
+                "offense": game.get("away", "ATL"),
+                "defense": game.get("home", "MIN"),
+                "offense_name": game.get("away_name", "Atlanta"),
+                "defense_name": game.get("home_name", "Minnesota"),
                 "distance": state["distance"],
                 "yards_to_goal": state["yardline_100"],
                 "call": call,
@@ -266,7 +280,11 @@ def _render_drive(plays, lineup_cutoff=None, resume_after=None):
                 "players": lineup_for(best.get("personnel"), evidence),
             }
         )
-    st.iframe(simulator_html(script), alt="Atlanta projected drive simulator", tab_index=0)
+    st.iframe(
+        simulator_html(script),
+        alt=f"{game.get('away_name', 'Atlanta')} projected drive simulator",
+        tab_index=0,
+    )
     if resume_after is not None and resume_after < len(script):
         edited = script[resume_after]
         if edited["first_down"]:
@@ -313,7 +331,8 @@ def _render_drive(plays, lineup_cutoff=None, resume_after=None):
         rows.insert(0, "Snap", range(1, len(rows) + 1))
         st.dataframe(rows, hide_index=True)
     st.caption(
-        "Each gain sets up the next snap. Fourth-down projections assume Atlanta goes for it. "
+        f"Each gain sets up the next snap. Fourth-down projections assume "
+        f"{game.get('away_name', 'Atlanta')} goes for it. "
         "Player spacing, targets and ball paths are illustrative."
     )
 
@@ -338,21 +357,30 @@ def predictor():
     with st.container(key="predictor-workspace"):
         field, forecast = st.columns([2.25, 1], gap="medium")
     with field:
-        st.subheader("Atlanta’s opening script")
+        st.subheader(f"{game.get('away_name', 'Atlanta')}’s opening script")
         _rolling_drive(model, state, depth, tree["root"]["prediction"])
     with forecast:
         st.subheader("Odds at the starting spot")
         ui.show_prediction(tree["root"]["prediction"], compact=True)
-    with st.expander("Update from the visible setup"):
-        _observed_prediction(state)
+    if game.get("away") != "CAR":
+        with st.expander("Update from the visible setup"):
+            _observed_prediction(state)
     st.subheader("Opening-drive branches")
     _tree(tree)
-    if datetime.now(UTC) >= datetime.fromisoformat(game["kickoff_utc"]):
+    if os.environ.get("NFL_READ_ONLY") or datetime.now(UTC) >= datetime.fromisoformat(
+        game["kickoff_utc"]
+    ):
         return
     if st.button("Freeze pregame forecast", type="primary"):
         try:
             snapshot = freeze_forecast(
-                model, state, game["game_id"], game["kickoff_utc"], root=PREDICTIONS, depth=depth
+                model,
+                state,
+                game["game_id"],
+                game["kickoff_utc"],
+                root=PREDICTIONS,
+                depth=depth,
+                evaluation_baseline=game.get("away") == "CAR",
             )
         except (ValueError, RuntimeError, OSError) as error:
             st.error(str(error))
