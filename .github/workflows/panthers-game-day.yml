@@ -76,8 +76,9 @@ jobs:
           python -u -m playcall.live_recorder --model models/panthers.joblib --timeout-hours 4.75 &
           recorder=$!
           trap 'jobs -pr | xargs -r kill' EXIT
-          python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8501 +            --server.headless true --server.fileWatcherType none --browser.gatherUsageStats false +            > "$RUNNER_TEMP/panthers-dashboard.log" 2>&1 &
-          if curl -fsSL --retry 2 --max-time 60 +              https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 +              -o "$RUNNER_TEMP/cloudflared"; then
+          python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8501 --server.headless true --server.fileWatcherType none --browser.gatherUsageStats false > "$RUNNER_TEMP/panthers-dashboard.log" 2>&1 &
+          cloudflared=https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          if curl -fsSL --retry 2 --max-time 60 "$cloudflared" -o "$RUNNER_TEMP/cloudflared"; then
             chmod +x "$RUNNER_TEMP/cloudflared"
             log="$RUNNER_TEMP/panthers-tunnel.log"
             "$RUNNER_TEMP/cloudflared" tunnel --url http://127.0.0.1:8501 > "$log" 2>&1 &
