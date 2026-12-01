@@ -1,6 +1,7 @@
 """Read-only ESPN Gamecast adapter for the dashboard."""
 
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -429,7 +430,7 @@ def parse_gamecast(
             status_type.get("shortDetail") or status_type.get("description") or "Status unavailable"
         ),
         starts_at=_identifier(competition.get("date")) or None,
-        fetched_at=fetched_at or datetime.now(UTC).isoformat(timespec="seconds"),
+        fetched_at=fetched_at or datetime.now(UTC).isoformat(timespec="microseconds"),
         period=period,
         clock=clock,
         away=away,
@@ -466,17 +467,34 @@ def _get_json(path, params):
         raise GamecastError(f"ESPN {path} data unavailable: {exc}") from exc
 
 
-def load_gamecast(event_id=TARGET_EVENT_ID, expected_away="ATL", expected_home="MIN"):
-    """Fetch the requested game without modifying local forecasts or observations."""
-    payload = _get_json("summary", {"event": event_id})
+def _scoreboard(date):
+    try:
+        return _get_json("scoreboard", {"dates": date})
+    except GamecastError:
+        return {}
+
+
+def load_gamecast(
+    event_id=TARGET_EVENT_ID, expected_away="ATL", expected_home="MIN", game_date=None
+):
+    """Fetch and reconcile ESPN summary and scoreboard data."""
+    if game_date:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            scoreboard = pool.submit(_scoreboard, game_date.replace("-", ""))
+            payload = _get_json("summary", {"event": event_id})
+            board = scoreboard.result()
+    else:
+        payload = _get_json("summary", {"event": event_id})
+        board = {}
     snapshot = parse_gamecast(payload, event_id, expected_away, expected_home)
     if snapshot.phase != "live" or not snapshot.starts_at:
         return snapshot
-    try:
-        date = datetime.fromisoformat(snapshot.starts_at).strftime("%Y%m%d")
-        board = _get_json("scoreboard", {"dates": date})
-    except (GamecastError, ValueError):
-        return snapshot
+    if game_date is None:
+        try:
+            date = datetime.fromisoformat(snapshot.starts_at).strftime("%Y%m%d")
+        except ValueError:
+            return snapshot
+        board = _scoreboard(date)
     competition = next(
         (
             competition

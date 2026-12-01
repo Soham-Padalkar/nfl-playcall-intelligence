@@ -247,6 +247,7 @@ def test_tracker_scores_only_a_captured_forecast(monkeypatch):
                 "espn_event_id": "test",
                 "away": "ATL",
                 "home": "MIN",
+                "home_name": "Minnesota",
                 "kickoff_utc": "2026-11-29T18:00:00+00:00",
             }
         },
@@ -289,7 +290,9 @@ game_tracker(ui.context()["game"])
         recent_calls=("run",),
     )
     ledger["matched"]["1"] = {
-        "forecast": {"call": "pass", "probability": 0.6, "result": {"yards": 8}}
+        "model_version": TestForecastModel.version,
+        "state": {"down": 1, "distance": 10, "yardline_100": 75},
+        "forecast": {"call": "pass", "probability": 0.6, "result": {"yards": 8}},
     }
     app.run()
     assert not app.exception
@@ -298,7 +301,9 @@ game_tracker(ui.context()["game"])
     )
     row = next(table.value.iloc[0] for table in app.dataframe if "Actual yards" in table.value)
     assert row["Actual yards"] == 3
-    assert row["Model forecast"] == "Pass · 60.0% · +8 yd projected"
+    assert row["Model forecast"] == "Pass · 60.0%"
+    assert row["Projected result"] == "+8 yd"
+    assert row["Next if projected result happens"] == "2nd & 2 · Pass · 75.0% · Short pass left"
     assert row["Run/pass"] == "Miss"
     assert next(metric.value for metric in app.metric if metric.label == "Concept accuracy") == "—"
     snapshot = replace(snapshot, plays=(replace(play, concept="Left run"),))
@@ -309,6 +314,31 @@ game_tracker(ui.context()["game"])
         next(metric.value for metric in app.metric if metric.label == "Concept accuracy")
         == "100.0%"
     )
+    ledger["excluded"] = {
+        "1": {
+            **ledger["matched"].pop("1"),
+            "exclusion_reason": "capture_at_or_after_play",
+        }
+    }
+    app.run()
+    assert not app.exception
+    row = next(table.value.iloc[0] for table in app.dataframe if "Actual yards" in table.value)
+    assert row["Forecast status"] == "Late · unscored"
+    assert row["Model forecast"].startswith("Run ·")
+    assert row["Predicted concept"] == "Left run"
+    assert row["Run/pass"] == "—"
+    assert next(metric.value for metric in app.metric if metric.label == "Run/pass accuracy") == "—"
+    assert next(metric.value for metric in app.metric if metric.label == "Concept accuracy") == "—"
+    snapshot = replace(
+        snapshot,
+        plays=snapshot.plays + tuple(replace(play, id=str(i), team="MIN") for i in range(2, 16)),
+    )
+    app.run()
+    assert not app.exception
+    table = next(table.value for table in app.dataframe if "Actual yards" in table.value)
+    assert len(table) == 15
+    assert table.iloc[0]["Ball"] == "Minnesota ball"
+    assert table.iloc[-1]["Forecast status"] == "Late · unscored"
 
 
 def test_opening_accuracy_counts_unforecasted_plays_separately():

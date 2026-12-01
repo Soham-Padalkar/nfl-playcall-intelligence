@@ -285,7 +285,9 @@ def test_worker_retries_and_stops_at_final(monkeypatch, tmp_path):
     wall = [KICKOFF - timedelta(minutes=2, seconds=5)]
     polled_at = []
 
-    def load(*_):
+    def load(event_id, away, home, scoreboard_date):
+        assert (event_id, away, home) == (EVENT, "ATL", "MIN")
+        assert scoreboard_date == KICKOFF.date().isoformat()
         polled_at.append(wall[0])
         if len(polled_at) <= 2:
             raise GamecastError("network unavailable")
@@ -308,9 +310,10 @@ def test_worker_retries_and_stops_at_final(monkeypatch, tmp_path):
     monkeypatch.setattr(recorder, "record_snapshot", record_at_poll)
     status = recorder.monitor_game(Model(), GAME, (14, 7), root=tmp_path)
     assert status == 0
-    assert [(value - KICKOFF).total_seconds() for value in polled_at] == [-120, -115, -105, -100]
+    assert [(value - KICKOFF).total_seconds() for value in polled_at] == [-120, -115, -105, -102]
     saved = recorder.load_live_record(EVENT, root=tmp_path)
     assert saved["status"] == "final"
+    assert saved["poll_interval_seconds"] == 3
     assert list(saved["matched"]) == [RUSH.id]
     assert saved["error"] is None
 
