@@ -309,6 +309,21 @@ game_tracker(ui.context()["game"])
         next(metric.value for metric in app.metric if metric.label == "Concept accuracy")
         == "100.0%"
     )
+    ledger["excluded"] = {
+        "1": {
+            **ledger["matched"].pop("1"),
+            "exclusion_reason": "capture_at_or_after_play",
+        }
+    }
+    app.run()
+    assert not app.exception
+    row = next(table.value.iloc[0] for table in app.dataframe if "Actual yards" in table.value)
+    assert row["Forecast status"] == "Late · unscored"
+    assert row["Model forecast"].startswith("Run ·")
+    assert row["Predicted concept"] == "Left run"
+    assert row["Run/pass"] == "—"
+    assert next(metric.value for metric in app.metric if metric.label == "Run/pass accuracy") == "—"
+    assert next(metric.value for metric in app.metric if metric.label == "Concept accuracy") == "—"
 
 
 def test_opening_accuracy_counts_unforecasted_plays_separately():

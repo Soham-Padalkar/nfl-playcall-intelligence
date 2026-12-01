@@ -105,25 +105,52 @@ def _concept(forecast):
     return normalize_forecast_concept((forecast.get("setup") or {}).get("concept"))
 
 
-def _recent_plays(snapshot, matched):
+def _recent_plays(snapshot, ledger):
     if not snapshot.plays:
         st.info("Play-by-play will appear when ESPN publishes the first play.")
         return
     rows = []
+    matched = ledger.get("matched", {})
+    excluded = ledger.get("excluded", {})
+    invalidated = ledger.get("invalidated", {})
     for play in reversed(snapshot.plays[-12:]):
-        forecast = matched.get(play.id, {}).get("forecast") if play.call else None
+        scored = play.id in matched and bool(play.call)
+        entry = {}
+        if play.team != snapshot.away:
+            status = "Other offense"
+        elif not play.call:
+            status = "Outside run/pass scope"
+        elif scored:
+            entry = matched[play.id]
+            status = "Scored"
+        elif play.id in excluded:
+            entry = excluded[play.id]
+            status = (
+                "Late · unscored"
+                if entry.get("exclusion_reason") == "capture_at_or_after_play"
+                else "Timing unverified · unscored"
+            )
+        elif play.id in invalidated:
+            entry = invalidated[play.id]
+            status = "ESPN revised play · unscored"
+        else:
+            status = "No saved forecast"
+        forecast = entry.get("forecast")
+        setup = (forecast.get("setup") or {}) if forecast else {}
+        concept = setup.get("concept")
         rows.append(
             {
                 "Clock": f"Q{play.period} {play.clock or ''}" if play.period else "—",
                 "Ball": play.team or "—",
                 "Actual play": play.text,
                 "Actual yards": play.yards,
+                "Forecast status": status,
                 "Model forecast": _forecast_text(forecast) if forecast else "—",
                 "Run/pass": ("Correct" if forecast["call"] == play.call else "Miss")
-                if forecast
+                if scored and forecast
                 else "—",
-                "Predicted concept": _concept(forecast) if forecast else None,
-                "Observed concept": play.concept,
+                "Predicted concept": concept if concept and concept != "Unavailable" else "—",
+                "Observed concept": play.concept or "—",
             }
         )
     st.dataframe(
@@ -136,7 +163,8 @@ def _recent_plays(snapshot, matched):
         },
     )
     st.caption(
-        "Only forecasts saved before ESPN reported the play appear alongside actual results."
+        "Saved attempts are shown for context. Only rows marked Scored contribute to run/pass "
+        "accuracy. Concept accuracy also requires a comparable observed concept."
     )
 
 
@@ -309,7 +337,7 @@ def game_tracker(game):
                 "Forecasts after Atlanta’s opening drive are outside the model’s evaluated scope."
             )
     with st.expander("Play-by-play and predictions"):
-        _recent_plays(snapshot, matched)
+        _recent_plays(snapshot, ledger)
 
 
 @st.fragment(run_every="10s")
