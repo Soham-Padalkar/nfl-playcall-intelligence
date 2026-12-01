@@ -84,9 +84,20 @@ python -m playcall.panthers_model --data-root data/panthers_pbp --fetch-missing
 python -m playcall.live_recorder
 ```
 
-In a separate terminal on the same host, set the same matchup and run `streamlit run app.py`. Open **Live Prediction & Evaluation**. The host polls ESPN every five seconds during play. The web page refreshes every ten seconds while open. Closing the browser leaves the recorder running. Suspending or powering off the host pauses its work.
+In a separate terminal on the same host, set the same matchup and run `streamlit run app.py`. Open **Live Prediction & Evaluation**. The recorder polls ESPN every three seconds during play. Use `--interval 2` for the fastest polling cadence. The recorder backs off after feed errors and retrieves the two ESPN responses concurrently. The web page refreshes every ten seconds while open. Closing the browser leaves the recorder running. Suspending or powering off the host pauses its work.
 
 **Run/pass accuracy** uses scored Carolina runs and passes with a matching forecast saved before ESPN’s play timestamp. **Concept accuracy** also requires a supported concept in ESPN’s description, such as left run or deep pass right. Each card reports scored snaps alongside eligible snaps. The frozen opening-drive score compares calls in order and has a separate denominator. ESPN provides scoreboard and play-by-play updates. nflverse supplies historical training data.
+
+### Benchmark a push feed
+
+Run the recorder and the benchmark on the same host to use the same receipt clock. Set `SPORTRADAR_API_KEY` in the benchmark process environment to a key with NFL Push Events access, and set `SPORTRADAR_GAME_ID` to the game UUID from Sportradar’s weekly schedule. Use `--access production` if your key is for production.
+
+```powershell
+python -m playcall.feed_benchmark capture --match $env:SPORTRADAR_GAME_ID --output data/push-arrivals.jsonl
+python -m playcall.feed_benchmark compare --ledger data/predictions/live/401873094.json --push data/push-arrivals.jsonl
+```
+
+The benchmark pairs unique plays by quarter, game clock and run/pass, with play timestamps within five seconds. It reports the provider’s receipt-time lead and estimates how many existing forecast attempts could have cleared the timing gate at that lead. This estimate assumes comparable game state and inference time. The benchmark does not feed the model or affect scoreboard accuracy. The receipt log starts when the updated recorder is active. [Sportradar NFL Push Feeds](https://developer.sportradar.com/football/docs/nfl-ig-push)
 
 The **Panthers live forecasts** GitHub Actions workflow can run the recorder and dashboard on a GitHub-hosted runner during the configured November 30 game window. A push to `codex/panthers-game-day` during the launch window queues the recording. If the workflow is on the repository’s default branch, GitHub also supports scheduled and manual launches. The recorder continues if the temporary dashboard tunnel is unavailable. The run publishes the temporary dashboard link in its logs and saves the forecast ledger and training report as an artifact. The dashboard link expires when the job ends.
 

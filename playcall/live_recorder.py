@@ -23,7 +23,8 @@ from playcall.gamecast_forecast import forecast_for_state, state_for_situation
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_RECORD_ROOT = ROOT / "data" / "predictions" / "live"
-MIN_INTERVAL = 5.0
+DEFAULT_INTERVAL = 3.0
+MIN_INTERVAL = 2.0
 PREGAME_INTERVAL = 20.0
 PREGAME_LEAD = timedelta(minutes=2)
 SCHEMA_VERSION = 1
@@ -60,6 +61,7 @@ def load_live_record(event_id, *, root=DEFAULT_RECORD_ROOT):
             "invalidated": {},
             "observed_play_ids": [],
             "seen_play_ids": [],
+            "feed_arrivals": {},
             "capture_anchor": None,
         }
     if record.get("schema_version") != SCHEMA_VERSION or record.get("event_id") != str(event_id):
@@ -67,6 +69,7 @@ def load_live_record(event_id, *, root=DEFAULT_RECORD_ROOT):
     record.setdefault("excluded", {})
     record.setdefault("seen_play_ids", record["observed_play_ids"].copy())
     record.setdefault("capture_anchor", None)
+    record.setdefault("feed_arrivals", {})
     for play_id, match in tuple(record["matched"].items()):
         reason = _timing_exclusion(match)
         if reason:
@@ -320,6 +323,20 @@ def record_snapshot(record, snapshot, model, game, rest, poll_started_at, *, now
     record["last_source_fetched_at"] = snapshot.fetched_at
     record["observed_play_ids"] = ids
     seen_order.extend(play_id for play_id in ids if play_id not in seen_ids)
+    record["feed_arrivals"].update(
+        {
+            play.id: {
+                "received_at": snapshot.fetched_at,
+                "wall_clock": play.wall_clock,
+                "period": play.period,
+                "clock": play.clock,
+                "team": play.team,
+                "call": play.call,
+            }
+            for play in snapshot.plays
+            if play.id not in seen_ids and play.call and snapshot.phase == "live"
+        }
+    )
     if ids and ids[-1] not in seen_ids:
         record["capture_anchor"] = ids[-1]
     elif ids[-1:] != previous_ids[-1:]:
@@ -386,12 +403,15 @@ def _rest(game_id):
     return tuple(int(value) if notna(value) and 0 <= value <= 24 else None for value in days)
 
 
-def monitor_game(model, game, rest, *, root=DEFAULT_RECORD_ROOT, interval=5, timeout_hours=6):
+def monitor_game(
+    model, game, rest, *, root=DEFAULT_RECORD_ROOT, interval=DEFAULT_INTERVAL, timeout_hours=6
+):
     """Poll ESPN until final status (0) or the configured observation deadline (1)."""
     event_id = game["espn_event_id"]
     path = _record_path(event_id, root)
     path.parent.mkdir(parents=True, exist_ok=True)
     kickoff = datetime.fromisoformat(game["kickoff_utc"])
+    scoreboard_date = kickoff.astimezone(UTC).date().isoformat()
     deadline = kickoff + timedelta(hours=timeout_hours)
     with FileLock(str(path.with_suffix(".lock")), timeout=0):
         record = load_live_record(event_id, root=root)
@@ -407,6 +427,7 @@ def monitor_game(model, game, rest, *, root=DEFAULT_RECORD_ROOT, interval=5, tim
             deadline=deadline.isoformat(),
             model_version=model.version,
             dataset_version=getattr(model, "dataset_version", None),
+            poll_interval_seconds=interval,
         )
         _publish(path, record)
         LOGGER.info("Recording ESPN event %s with model %s to %s", event_id, model.version, path)
@@ -421,7 +442,7 @@ def monitor_game(model, game, rest, *, root=DEFAULT_RECORD_ROOT, interval=5, tim
             previous_error = record["error"]
             match_count = len(record["matched"])
             try:
-                snapshot = load_gamecast(event_id, game["away"], game["home"])
+                snapshot = load_gamecast(event_id, game["away"], game["home"], scoreboard_date)
             except GamecastError as error:
                 failures += 1
                 record.update(
@@ -429,7 +450,7 @@ def monitor_game(model, game, rest, *, root=DEFAULT_RECORD_ROOT, interval=5, tim
                     error=str(error),
                     last_poll_at=poll_started_at.isoformat(),
                 )
-                delay = min(60, interval * 2 ** min(failures - 1, 4))
+                delay = min(60, max(5, interval) * 2 ** min(failures - 1, 4))
             else:
                 failures = 0
                 record_snapshot(record, snapshot, model, game, rest, poll_started_at)
@@ -453,7 +474,10 @@ def monitor_game(model, game, rest, *, root=DEFAULT_RECORD_ROOT, interval=5, tim
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--interval", type=float, default=MIN_INTERVAL, help="Live poll seconds (minimum 5)."
+        "--interval",
+        type=float,
+        default=DEFAULT_INTERVAL,
+        help=f"Live poll seconds (default {DEFAULT_INTERVAL:g}, minimum {MIN_INTERVAL:g}).",
     )
     parser.add_argument(
         "--timeout-hours", type=float, default=6, help="Hours after scheduled kickoff."
@@ -463,7 +487,7 @@ def main(argv=None):
     parser.add_argument("--expected-model-version", help="Require the given checkpoint version.")
     args = parser.parse_args(argv)
     if not math.isfinite(args.interval) or args.interval < MIN_INTERVAL:
-        parser.error("--interval must be a finite number of seconds, at least 5")
+        parser.error(f"--interval must be a finite number of seconds, at least {MIN_INTERVAL:g}")
     if not math.isfinite(args.timeout_hours) or not 0 < args.timeout_hours <= 168:
         parser.error("--timeout-hours must be greater than 0 and at most 168")
 
