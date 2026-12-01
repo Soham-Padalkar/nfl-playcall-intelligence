@@ -5,6 +5,7 @@ import os
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from random import Random
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
@@ -102,6 +103,78 @@ def _node(model, state, mass, detailed=False):
     return {"state": asdict(state), "prediction": prediction, "mass": mass, "children": []}
 
 
+def representative_outcome(outcomes):
+    """Use the weighted median gain of the non-turnover outcomes when available."""
+    usable = [item for item in outcomes if not item["turnover"]] or outcomes
+    half = sum(item["probability"] for item in usable) / 2
+    cumulative = 0.0
+    for outcome in sorted(usable, key=lambda item: item["yards"]):
+        cumulative += outcome["probability"]
+        if cumulative >= half:
+            return outcome
+    return None
+
+
+def project_script(model, state, depth, *, seed=None, overrides=None, prediction=None):
+    """Reforecast after each result and continue past a first down at the horizon."""
+    random = Random(seed) if seed is not None else None
+    plays = []
+    limit = depth
+    while len(plays) < limit and not state.drive_ended and state.game_seconds_remaining:
+        index = len(plays)
+        node = (
+            _node(model, state, 1.0)
+            if index or prediction is None
+            else {"state": asdict(state), "prediction": prediction}
+        )
+        p_pass = node["prediction"]["p_pass"]
+        call = "pass" if (random.random() if random else 0.5) <= p_pass else "run"
+        outcomes = model.outcome_distribution(state, call)
+        if not outcomes:
+            break
+        if random:
+            outcome = random.choices(outcomes, weights=[x["probability"] for x in outcomes])[0]
+        else:
+            # A median summarizes yardage across all comparable plays. The exact-gain
+            # mode overrepresents zero-yard passes because other gains span many values.
+            outcome = representative_outcome(outcomes)
+            if outcome is None:
+                break
+        overridden = index in (overrides or {})
+        if overridden:
+            yards, turnover = overrides[index]
+            outcome = {"yards": yards, "turnover": turnover}
+        state = advance_state(
+            state,
+            call,
+            outcome["yards"],
+            turnover=outcome["turnover"],
+            touchdown=outcome.get("touchdown", False),
+            safety=outcome.get("safety", False),
+            elapsed_seconds=min(30, state.game_seconds_remaining),
+        )
+        state = replace(state, personnel=None)
+        plays.append(
+            (
+                node,
+                {
+                    "call": call,
+                    "outcome": outcome,
+                    "overridden": overridden,
+                    "node": {"state": asdict(state)},
+                },
+            )
+        )
+        if not state.drive_ended and state.down == 1:
+            if overridden:
+                limit = max(limit, len(plays) + depth)
+            elif len(plays) == limit:
+                # Open a full window at the initial cutoff. If it ends in another
+                # conversion, show its next snap without projecting the whole drive.
+                limit += depth if limit == depth else 1
+    return plays
+
+
 def opening_tree(model, state, depth=3, beam_width=8):
     """Grow a bounded beam of scrimmage branches without redistributing pruned mass."""
     if not 1 <= depth <= 6 or not 1 <= beam_width <= 64:
@@ -192,12 +265,24 @@ def _record(model, game_id, kind, now):
     }
 
 
-def freeze_forecast(model, state, game_id, kickoff_utc, root=PREDICTIONS_ROOT, depth=3):
+def freeze_forecast(
+    model, state, game_id, kickoff_utc, root=PREDICTIONS_ROOT, depth=3, *, evaluation_baseline=False
+):
     now = datetime.now(UTC)
     kickoff = datetime.fromisoformat(kickoff_utc) if isinstance(kickoff_utc, str) else kickoff_utc
     if kickoff.tzinfo is None or now >= kickoff:
         raise ValueError("Pre-game forecasts require a timezone-aware kickoff in the future.")
     forecast = opening_tree(model, state, depth=depth)
+    script = (
+        [
+            {"call": edge["call"], "yards": edge["outcome"]["yards"]}
+            for _, edge in project_script(
+                model, state, depth, prediction=forecast["root"]["prediction"]
+            )
+        ]
+        if evaluation_baseline
+        else None
+    )
     now = datetime.now(UTC)
     if now >= kickoff:
         raise ValueError("Kickoff passed before this forecast could be frozen.")
@@ -205,6 +290,10 @@ def freeze_forecast(model, state, game_id, kickoff_utc, root=PREDICTIONS_ROOT, d
     payload.update(
         state=asdict(state), kickoff_utc=kickoff.astimezone(UTC).isoformat(), forecast=forecast
     )
+    if evaluation_baseline:
+        if not script:
+            raise ValueError("The evaluation baseline requires at least one projected play.")
+        payload.update(evaluation_baseline=True, opening_script=script)
     return _save_record(payload, root)
 
 

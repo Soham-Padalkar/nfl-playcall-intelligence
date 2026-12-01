@@ -1,6 +1,6 @@
 """Shared dashboard data access and chart styling."""
 
-import json
+from html import escape
 from pathlib import Path
 from pickle import UnpicklingError
 
@@ -9,48 +9,51 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from playcall.data import DataStore
+from playcall.matchups import active_context, load_matchup_model
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 MODEL = ROOT / "models" / "playcall.joblib"
 REPORT = ROOT / "models" / "backtest.json"
-CONTEXT = Path(__file__).with_name("context.json")
-RUN = "#84eac6"
-PASS = "#89afff"
-TEXT = "#e8eef7"
-GRAY = "#93a5bd"
+RUN = "#c8f573"
+PASS = "#a5cbe8"
+TEXT = "#eef3f6"
+GRAY = "#b2c0cb"
+PAPER = "#101721"
+SURFACE = "#17212d"
+RULE = "#425360"
 
 
 def style():
-    st.markdown(
-        """
-    <style>
-    .block-container {max-width: 1360px; padding-top: 3.2rem; padding-bottom: 3rem;}
-    [data-testid="stSidebarContent"] {border-right: 1px solid #27374c;}
-    [data-testid="stSidebar"] [role="radiogroup"] {gap: 0.4rem;}
-    [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {color: #b8c8dd;}
-    [data-testid="stMetric"] {
-      background: #141e2e; border: 1px solid #2a3a50; border-radius: 12px;
-      padding: 1rem 1.05rem;
-    }
-    h1 {letter-spacing: -0.035em !important;}
-    h2, h3 {letter-spacing: -0.02em !important;}
-    .matchup-banner {
-      background: linear-gradient(125deg,#2a1727 0%,#152132 45%,#251e42 100%);
-      border: 1px solid #34465f; border-radius: 16px; padding: 1.5rem 1.65rem;
-    }
-    .matchup-banner small {color:#bfcde0; font-weight:600; letter-spacing:.09em;}
-    .matchup-banner strong {display:block; font-size:clamp(1.4rem,4vw,2.7rem);
-      letter-spacing:-.035em; margin:.16rem 0 .3rem;}
-    .matchup-banner span {color:#d5ddec;}
-    </style>
-    """,
-        unsafe_allow_html=True,
+    st.html(
+        '<span class="dashboard-theme" hidden></span>'
+        '<style>@import url("./app/static/dashboard.css");</style>'
+    )
+
+
+def matchup_masthead():
+    game = context()["game"]
+    logo = "https://a.espncdn.com/i/teamlogos/nfl/500-dark"
+    away = escape(game.get("away_name", "Atlanta"))
+    home = escape(game.get("home_name", "Minnesota"))
+    away_logo = escape(game.get("away", "ATL").lower())
+    home_logo = escape(game.get("home", "MIN").lower())
+    away_mascot = escape(game.get("away_mascot", "Falcons"))
+    home_mascot = escape(game.get("home_mascot", "Vikings"))
+    st.html(
+        f'<header class="matchup-mast" aria-label="{away} {away_mascot} at {home} {home_mascot}">'
+        '<div class="mast-team">'
+        f'<img src="{logo}/{away_logo}.png" alt="">'
+        f"<div><span>{away}</span><strong>{away_mascot}</strong></div></div>"
+        f'<div class="mast-venue"><span>Week {game.get("week", 12)}</span>'
+        f"<span>{escape(game.get('stadium', 'U.S. Bank Stadium'))}</span></div>"
+        f'<div class="mast-team mast-home"><div><span>{home}</span><strong>{home_mascot}</strong></div>'
+        f'<img src="{logo}/{home_logo}.png" alt=""></div></header>'
     )
 
 
 def context():
-    return json.loads(CONTEXT.read_text(encoding="utf-8"))
+    return active_context()
 
 
 def get_manifest():
@@ -86,26 +89,29 @@ def get_plays():
 
 
 @st.cache_resource(show_spinner="Loading the playcall model…", max_entries=2)
-def _model(path, signature, neural_signature):
-    from playcall.models import load_models
-
-    return load_models(path)
+def _model(game, path, signature, neural_signature):
+    return load_matchup_model(game, path)
 
 
 def get_model():
-    if MODEL.is_file():
+    game = context()["game"]
+    carolina = game.get("away") == "CAR"
+    path = MODEL.with_name("panthers.joblib") if carolina else MODEL
+    if path.is_file():
         try:
-            neural = MODEL.with_name("neural-winner.json")
+            neural = path.with_name("neural-winner.json")
             return _model(
-                MODEL,
-                MODEL.stat().st_mtime_ns,
-                neural.stat().st_mtime_ns if neural.is_file() else None,
+                game,
+                path,
+                path.stat().st_mtime_ns,
+                neural.stat().st_mtime_ns if not carolina and neural.is_file() else None,
             )
         except (
             AttributeError,
             EOFError,
             ImportError,
             OSError,
+            TypeError,
             UnpicklingError,
             ValueError,
         ) as error:
@@ -128,14 +134,14 @@ def figure(fig, height=360):
     fig.update_layout(
         template="plotly_dark",
         height=height,
-        paper_bgcolor="#0c121d",
-        plot_bgcolor="#101927",
-        font=dict(color=TEXT, family="Arial"),
+        paper_bgcolor=PAPER,
+        plot_bgcolor=SURFACE,
+        font=dict(color=TEXT, family="Geologica, system-ui, sans-serif"),
         margin=dict(l=16, r=16, b=20, t=40),
         legend=dict(orientation="h", y=1.10),
     )
-    fig.update_xaxes(gridcolor="#26354a")
-    fig.update_yaxes(gridcolor="#26354a")
+    fig.update_xaxes(gridcolor=RULE)
+    fig.update_yaxes(gridcolor=RULE)
     st.plotly_chart(fig, width="stretch", config={"displaylogo": False})
 
 
@@ -165,22 +171,37 @@ def reliability(rows, name="Model"):
     figure(fig)
 
 
-def show_prediction(prediction):
+def show_prediction(prediction, *, compact=False, details=True):
     cols = st.columns(2)
-    cols[0].metric("Run probability", f"{prediction['p_run']:.1%}")
-    cols[1].metric("Pass probability", f"{prediction['p_pass']:.1%}")
+    for column, call in zip(cols, ("run", "pass"), strict=True):
+        value = f"{prediction[f'p_{call}']:.1%}"
+        tenths = int(value.replace(".", "").removesuffix("%"))
+        column.metric(f"{call.title()} probability", value)
+        column.html(
+            f'<span class="forecast-count-target" data-forecast="{tenths}" hidden></span>'
+            f'<style>[data-testid="stColumn"]:has(> div > div .forecast-count-target[data-forecast="{tenths}"]) '
+            f"{{ --percent-target: {tenths}; }}</style>"
+        )
+    run_share = round(prediction["p_run"] * 100, 2)
+    st.html(
+        f'<div class="probability-strip" aria-hidden="true" style="--run-share:{run_share}%">'
+        "<span></span><span></span></div>"
+    )
     if prediction.get("selected_model"):
         st.caption(f"Selected model · {prediction['selected_model']}")
+    if not details:
+        return
     setups = prediction.get("setups", {})
-    if setups:
+    if any(result["options"] for result in setups.values()):
         options = [
             (option["weighted_share"], call, option)
             for call, result in setups.items()
             for option in result["options"]
         ]
         _, call, best = max(options, key=lambda item: item[0])
-        st.markdown(f"**Projected setup · {call.title()}**")
-        setup_cols = st.columns(3)
+        carolina = context()["game"].get("away") == "CAR"
+        st.markdown(f"**Projected {'concept' if carolina else 'setup'} · {call.title()}**")
+        setup_cols = [st.container() for _ in range(3)] if compact else st.columns(3)
         for column, label, field in zip(
             setup_cols,
             ("Personnel", "Formation", "Play concept family"),
@@ -188,15 +209,21 @@ def show_prediction(prediction):
             strict=True,
         ):
             column.markdown(f"**{label}**  \n{best[field]}")
-        with st.expander("Other possible setups"):
+        with st.expander("Other possible concepts" if carolina else "Other possible setups"):
             st.dataframe(
                 [
                     {
                         "Call": family.title(),
-                        "Personnel": option["personnel"],
-                        "Formation": option["formation"],
+                        **(
+                            {}
+                            if carolina
+                            else {
+                                "Personnel": option["personnel"],
+                                "Formation": option["formation"],
+                            }
+                        ),
                         "Concept family": option["concept"],
-                        "Share within charted call": option["conditional_share"],
+                        "Share within run/pass": option["conditional_share"],
                         "Matching plays": option["samples"],
                     }
                     for family, result in setups.items()
@@ -204,12 +231,14 @@ def show_prediction(prediction):
                 ],
                 hide_index=True,
                 column_config={
-                    "Share within charted call": st.column_config.NumberColumn(format="percent")
+                    "Share within run/pass": st.column_config.NumberColumn(format="percent")
                 },
             )
             st.caption(
-                "Shares use historical plays with all three labels. The reference weighs Atlanta, "
-                "recent seasons and similar situations more heavily."
+                "The model estimates these concept probabilities from historical play-by-play."
+                if carolina
+                else "Shares use historical plays with all three labels. The reference weighs "
+                "Atlanta, recent seasons and similar situations more heavily."
             )
     uncertainty = prediction.get("uncertainty", {})
     interval = uncertainty.get("wilson95")

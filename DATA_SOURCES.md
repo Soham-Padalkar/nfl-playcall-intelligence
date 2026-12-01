@@ -12,6 +12,7 @@ The refresh uses public releases from the nflverse project. Each local sidecar r
 | [Atlanta schedule](https://www.atlantafalcons.com/schedule/2026/) | Atlanta at Minnesota, November 29, noon Central at U.S. Bank Stadium |
 | [Falcons playcaller announcement](https://www.atlantafalcons.com/news/tommy-rees-offensive-play-caller-kevin-stefanski) and [Browns handoff](https://www.clevelandbrowns.com/news/offensive-coordinator-tommy-rees-to-call-plays-for-the-browns-team-coverage) | Tommy Rees called Atlanta’s plays in 2026 and Cleveland’s from 2025 Week 10 |
 | [Minnesota coaching biography](https://www.vikings.com/team/coaches-roster/brian-flores) | Brian Flores has coordinated Minnesota’s defense since 2023 |
+| [ESPN Gamecast](https://www.espn.com/nfl/game/_/gameId/401873084) | Read-only game status, clock, score, possession and play-by-play. Availability and timing depend on ESPN. The tracker keeps this feed separate from the research dataset and manual entries. |
 
 The MIT license covers this project's code. The data, pretrained weights, team publications and footage retain their own terms. Consult the [nflverse data repository](https://github.com/nflverse/nflverse-data) and the individual source release before redistribution. The public repository contains no game footage or raw datasets.
 

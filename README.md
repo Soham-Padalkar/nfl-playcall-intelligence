@@ -23,7 +23,7 @@ python -m pytest -q
 streamlit run app.py
 ```
 
-If activation is unavailable, use `.\.venv\Scripts\python.exe` in place of `python` and launch with `.\.venv\Scripts\python.exe -m streamlit run app.py`. Open the local address printed by Streamlit. The sidebar has nine pages. Start with **Opening-Drive Predictor** to explore other starting positions. Freeze a scenario before kickoff. Use **Live Prediction & Evaluation** to record subsequent actual plays against that snapshot.
+If activation is unavailable, use `.\.venv\Scripts\python.exe` in place of `python` and launch with `.\.venv\Scripts\python.exe -m streamlit run app.py`. Open the local address printed by Streamlit. The game-day preview has **Opening-Drive Predictor** and **Live Prediction & Evaluation**.
 
 ## Training and evaluation
 
@@ -74,11 +74,29 @@ The local task runs at 6 a.m. through December 1, 2026. It requires this checkou
 
 ## Frozen-drive test and release artifacts
 
+### Carolina at Tampa Bay live evaluation
+
+Select the matchup with `NFL_MATCHUP=car-tb`. The Carolina model uses regular-season and postseason public play-by-play from 2024 through November 29, 2026, excluding the target game. It estimates run/pass and nine directional concept families using down, distance, field position, clock, score, matchup, and up to three earlier calls by the same offense.
+
+```powershell
+$env:NFL_MATCHUP = 'car-tb'
+python -m playcall.panthers_model --data-root data/panthers_pbp --fetch-missing
+python -m playcall.live_recorder
+```
+
+In a separate terminal on the same host, set the same matchup and run `streamlit run app.py`. Open **Live Prediction & Evaluation**. The host polls ESPN every five seconds during play. The web page refreshes every ten seconds while open. Closing the browser leaves the recorder running. Suspending or powering off the host pauses its work.
+
+**Run/pass accuracy** uses scored Carolina runs and passes with a matching forecast saved before ESPN’s play timestamp. **Concept accuracy** also requires a supported concept in ESPN’s description, such as left run or deep pass right. Each card reports scored snaps alongside eligible snaps. The frozen opening-drive score compares calls in order and has a separate denominator. ESPN provides scoreboard and play-by-play updates. nflverse supplies historical training data.
+
+The **Panthers live forecasts** GitHub Actions workflow can run the recorder and dashboard on a GitHub-hosted runner during the configured November 30 game window. A push to `codex/panthers-game-day` during the launch window queues the recording. If the workflow is on the repository’s default branch, GitHub also supports scheduled and manual launches. The recorder continues if the temporary dashboard tunnel is unavailable. The run publishes the temporary dashboard link in its logs and saves the forecast ledger and training report as an artifact. The dashboard link expires when the job ends.
+
 ### Explore Atlanta’s first drive
 
-Open **Opening-Drive Predictor** to see a projected sequence of up to six eligible snaps. Each row shows down, distance, run or pass, offensive personnel, formation, broad concept family and a simulated gain. Use **Explore conditional branches** to check how a different result changes the next call. Select **Freeze pregame forecast** to save the current tree with its assumptions.
+Open **Opening-Drive Predictor** to watch Atlanta’s projected opening script. Play the sequence or step through individual snaps. Select a position icon to see the projected Falcon for that spot. Each snap uses the forecast’s personnel group, formation, concept family and simulated gain. The ball path and player spacing illustrate the play. The depth chart supplies projected identities. The default script starts with a four-snap window, adjustable in the starting-state controls. A first down on the last projected snap or an edited snap extends the window from the new spot. Use **Explore conditional branches** to check how a different result changes the next call. Select **Freeze pregame forecast** to save the current tree with its assumptions.
 
-Select **Open live play log**. Record the actual call, yards, seconds used and result after each Atlanta snap. The dashboard computes the new down and distance and refreshes the next play and remaining drive scenario. When a penalty or ruling changes the spot, enter all three official next-state fields. Before kickoff, entries go to the rehearsal log.
+**Opening-drive accuracy** compares the designated frozen script with Atlanta’s actual opening-drive runs and passes in snap order. The denominator includes any actual eligible snaps beyond the end of the script. **Next-play accuracy** scores only Atlanta runs and passes matched to forecasts captured before ESPN reported the play. The tracker shows both the scored count and the eligible count. Both metrics are provisional until the game is final.
+
+**Live Prediction & Evaluation** refreshes ESPN score, clock, field position, play-by-play and forecast results every 10 seconds while open. The field animates the move between reported ball spots. The independent recorder captures forecasts even while the browser is closed. Start it before kickoff with `python -m playcall.live_recorder --expected-model-version ea13282bd20fae7e`. Keep the host awake and connected. The recorder writes under `data/predictions/live`, beginning two minutes before kickoff and stopping at final status or its deadline. Predictions after Atlanta’s opening drive are outside the model’s evaluated scope.
 
 Personnel, formation and concept are ranked as combinations drawn from the same charted snap. Concept families include screens, play action, RPOs, charted target routes and broad run locations. The labels do not resolve the full playbook call. [FTN charting](https://nflreadr.nflverse.com/articles/dictionary_ftn_charting.html) · [Participation fields](https://nflreadr.nflverse.com/articles/dictionary_participation.html)
 
@@ -92,7 +110,7 @@ python -m playcall.neural_selection
 
 Training saves one classifier to `models/neural-winner.json`. The dashboard uses it for run/pass forecasts when the file is present. The existing project model cache supplies the historical reference data and simulation outcomes. Dashboard inference reads the neural weights with NumPy, so it does not require PyTorch after training. The training comparison selects the best model on 2024 accuracy and then evaluates it on later games. [Neural comparison](docs/neural-selection.json)
 
-In **Opening-Drive Predictor**, expand **Update from the visible setup**. Enter the quarterback alignment and personnel groups. Use two digits for offensive personnel, such as 12 for one running back and two tight ends. Enter defensive personnel as linemen, linebackers and defensive backs, such as 4-2-5. Enter up to three previous calls by that offense in the same game, oldest first. The same panel on **Live Prediction & Evaluation** uses the selected game log as its source of prior calls.
+In **Opening-Drive Predictor**, expand **Update from the visible setup**. Enter the quarterback alignment and personnel groups. Use two digits for offensive personnel, such as 12 for one running back and two tight ends. Enter defensive personnel as linemen, linebackers and defensive backs, such as 4-2-5. Enter up to three previous calls by that offense in the same game, oldest first.
 
 The original statistical comparison is available with `python -m playcall.presnap`. [Statistical backtest](docs/presnap-results.json)
 
