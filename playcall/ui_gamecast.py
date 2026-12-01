@@ -1,5 +1,6 @@
 """Read-only game tracker and outcome comparison."""
 
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from html import escape
 from zoneinfo import ZoneInfo
@@ -11,7 +12,7 @@ from playcall.concept_accuracy import normalize_forecast_concept, score_concepts
 from playcall.evaluation import frozen_opening, next_play_counts, opening_results
 from playcall.gamecast import GamecastError, load_gamecast
 from playcall.gamecast_forecast import forecast_for_state
-from playcall.simulation import GameState
+from playcall.simulation import GameState, advance_state
 
 CENTRAL = ZoneInfo("America/Chicago")
 
@@ -50,7 +51,7 @@ def _yard_on_field(situation, away):
     return 100 - situation.yardline_100 if situation.possession == away else situation.yardline_100
 
 
-def _field_position(snapshot):
+def _field_position(snapshot, game):
     recorded = next(
         (
             play
@@ -74,7 +75,8 @@ def _field_position(snapshot):
         if current.distance
         else ""
     )
-    label = f"{current.possession} possession" if current is snapshot else "Last reported spot"
+    team_name = game.get("away_name" if away_ball else "home_name", current.possession)
+    label = f"{team_name} ball" if current is snapshot else "Last reported spot"
     if current.down in range(1, 5) and current.distance:
         ordinal = ("1st", "2nd", "3rd", "4th")[current.down - 1]
         to_go = "goal" if current.distance >= current.yardline_100 else current.distance
@@ -96,16 +98,60 @@ def _field_position(snapshot):
 
 
 def _forecast_text(forecast):
-    result = forecast["result"]
-    gain = f" · {result['yards']:+d} yd projected" if result else ""
-    return f"{forecast['call'].title()} · {forecast['probability']:.1%}{gain}"
+    return f"{forecast['call'].title()} · {forecast['probability']:.1%}"
+
+
+def _result_text(result):
+    if not result:
+        return "—"
+    gain = f"{result['yards']:+d} yd"
+    return f"{gain} · turnover" if result.get("turnover") else gain
 
 
 def _concept(forecast):
     return normalize_forecast_concept((forecast.get("setup") or {}).get("concept"))
 
 
-def _recent_plays(snapshot, ledger):
+@st.cache_data(max_entries=512, show_spinner=False)
+def _projected_continuation(_model, model_version, state_data, call, result):
+    state = GameState(**state_data)
+    next_state = advance_state(
+        state,
+        call,
+        result["yards"],
+        turnover=result.get("turnover", False),
+        touchdown=result.get("touchdown", False),
+        safety=result.get("safety", False),
+        elapsed_seconds=min(30, state.game_seconds_remaining),
+    )
+    if next_state.drive_ended:
+        return f"Drive ends · {next_state.end_reason}"
+    forecast = forecast_for_state(_model, next_state, detailed=True)
+    concept = (forecast.get("setup") or {}).get("concept")
+    down = ("1st", "2nd", "3rd", "4th")[next_state.down - 1]
+    distance = "goal" if next_state.distance == next_state.yardline_100 else next_state.distance
+    details = [f"{down} & {distance}", _forecast_text(forecast)]
+    if concept and concept != "Unavailable":
+        details.append(concept)
+    return " · ".join(details)
+
+
+def _following_play(model, entry, version=None):
+    forecast = entry.get("forecast") or {}
+    version = entry.get("model_version") or version
+    if (
+        model is None
+        or version != model.version
+        or not entry.get("state")
+        or not forecast.get("result")
+    ):
+        return None
+    return _projected_continuation(
+        model, version, entry["state"], forecast["call"], forecast["result"]
+    )
+
+
+def _play_history(snapshot, ledger, game, model):
     if not snapshot.plays:
         st.info("Play-by-play will appear when ESPN publishes the first play.")
         return
@@ -113,7 +159,8 @@ def _recent_plays(snapshot, ledger):
     matched = ledger.get("matched", {})
     excluded = ledger.get("excluded", {})
     invalidated = ledger.get("invalidated", {})
-    for play in reversed(snapshot.plays[-12:]):
+    home = game.get("home_name", game["home"])
+    for play in reversed(snapshot.plays):
         scored = play.id in matched and bool(play.call)
         entry = {}
         if play.team != snapshot.away:
@@ -141,16 +188,22 @@ def _recent_plays(snapshot, ledger):
         rows.append(
             {
                 "Clock": f"Q{play.period} {play.clock or ''}" if play.period else "—",
-                "Ball": play.team or "—",
+                "Ball": f"{home} ball"
+                if play.team == snapshot.home and play.call
+                else play.team or "—",
                 "Actual play": play.text,
                 "Actual yards": play.yards,
-                "Forecast status": status,
+                "Projected result": _result_text(forecast.get("result")) if forecast else "—",
                 "Model forecast": _forecast_text(forecast) if forecast else "—",
+                "Forecast status": status,
                 "Run/pass": ("Correct" if forecast["call"] == play.call else "Miss")
                 if scored and forecast
                 else "—",
                 "Predicted concept": concept if concept and concept != "Unavailable" else "—",
                 "Observed concept": play.concept or "—",
+                "Next if projected result happens": (
+                    _following_play(model, entry, ledger.get("model_version")) or "—"
+                ),
             }
         )
     st.dataframe(
@@ -164,7 +217,9 @@ def _recent_plays(snapshot, ledger):
     )
     st.caption(
         "Saved attempts are shown for context. Only rows marked Scored contribute to run/pass "
-        "accuracy. Concept accuracy also requires a comparable observed concept."
+        "accuracy. Concept accuracy also requires a comparable observed concept. The conditional "
+        "next play assumes the projected gain and a 30-second clock advance. Live forecasts "
+        "update from the actual ESPN result."
     )
 
 
@@ -257,11 +312,12 @@ def game_tracker(game):
             seconds=75
         ):
             st.warning("The scoreboard is updating. The forecast recorder has no recent poll.")
+    model = ui.get_model() if ledger or (not stale and snapshot.phase == "pregame") else None
     actual, prediction = st.columns(2)
     with actual:
         st.subheader("On the field")
         if snapshot.phase in {"live", "final"}:
-            _field_position(snapshot)
+            _field_position(snapshot, game)
         if snapshot.plays:
             play = snapshot.plays[-1]
             st.html(
@@ -281,19 +337,18 @@ def game_tracker(game):
             if ledger and not stale and snapshot.phase == "live"
             else None
         )
-        forecast = pending["forecast"] if pending else None
-        if not stale and snapshot.phase == "pregame" and (model := ui.get_model()):
+        entry = pending or {}
+        forecast = entry.get("forecast")
+        if not stale and snapshot.phase == "pregame" and model:
             away_rest, home_rest = ui.scheduled_rest(game["game_id"])
-            forecast = forecast_for_state(
-                model,
-                GameState(
-                    offense=game["away"],
-                    defense=game["home"],
-                    offense_rest=away_rest,
-                    defense_rest=home_rest,
-                ),
-                detailed=True,
+            state = GameState(
+                offense=game["away"],
+                defense=game["home"],
+                offense_rest=away_rest,
+                defense_rest=home_rest,
             )
+            forecast = forecast_for_state(model, state, detailed=True)
+            entry = {"state": asdict(state), "forecast": forecast, "model_version": model.version}
         if stale:
             st.info("Waiting for a fresh game state to forecast the next play.")
         elif snapshot.phase == "final":
@@ -301,22 +356,28 @@ def game_tracker(game):
         elif forecast is None:
             message = f"Waiting for a complete {away} pre-snap state from the feed."
             if snapshot.possession and snapshot.possession != game["away"]:
-                message = f"{home} has possession. The forecast resumes when {away} gets the ball."
+                message = f"{home} ball. Forecasts resume when {away} gets possession."
             elif ledger.get("status") in {None, "idle", "timeout", "feed_unavailable"}:
                 message = "The forecast recorder is waiting for a usable update."
             st.info(message)
         else:
             if snapshot.phase == "pregame":
                 st.caption(f"Pregame projection assumes {away} starts 1st & 10 at its own 25.")
+            result_text = _result_text(forecast.get("result"))
             st.html(
                 f'<div class="next-call"><strong>{escape(_forecast_text(forecast))}</strong></div>'
             )
+            if result_text != "—":
+                st.caption(f"Projected result · {result_text}")
             if forecast.get("setup"):
                 setup = forecast["setup"]
                 details = [setup.get(field) for field in ("personnel", "formation", "concept")]
                 details = [value for value in details if value and value != "Unavailable"]
                 if details:
                     st.write(" · ".join(details))
+            following = _following_play(model, entry, ledger.get("model_version"))
+            if following:
+                st.caption(f"Next if projected result happens · {following}")
         plays = [
             {"id": play.id, "call": play.call, "concept": play.concept}
             for play in snapshot.plays
@@ -336,8 +397,8 @@ def game_tracker(game):
             st.caption(
                 "Forecasts after Atlanta’s opening drive are outside the model’s evaluated scope."
             )
-    with st.expander("Play-by-play and predictions"):
-        _recent_plays(snapshot, ledger)
+    with st.expander("Full-game play-by-play and predictions"):
+        _play_history(snapshot, ledger, game, model)
 
 
 @st.fragment(run_every="10s")
